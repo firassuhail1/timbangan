@@ -763,21 +763,27 @@ class OrderSheetController extends Controller
         $search    = $request->query('search');
         $startDate = $request->query('start_date');
         $endDate   = $request->query('end_date');
-        // $perPage   = 10;
-        $perPage = min((int) $request->query('per_page', 10), 9999);
+        $perPage   = min((int) $request->query('per_page', 10), 9999);
         $page      = (int) $request->query('page', 1);
 
+        $isInitialLoad = empty($search) && empty($startDate) && empty($endDate);
+
+        if ($isInitialLoad) {
+            // Paksa minta data 3 hari terakhir saja ke server sewing agar tidak crash (2.4MB)
+            $startDate = date('Y-m-d', strtotime('-3 days'));
+            $endDate   = date('Y-m-d');
+        }
+        
         $queryParams = array_filter([
             'search'     => $search,
             'start_date' => $startDate,
             'end_date'   => $endDate,
         ]);
 
-        // ✅ FIX 1: Cache key unik per kombinasi parameter
-        $cacheKey = 'ordersheet_' . md5(serialize($queryParams));
+        // ✅ FIX UTAMA: Masukkan unsur page dan per_page ke dalam cache key!
+        $cacheKey = 'ordersheet_' . md5(serialize($queryParams) . "_p_{$page}_lim_{$perPage}");
 
         try {
-            // ✅ VALIDASI: Batasi range tanggal maksimal 3 bulan
             if ($startDate && $endDate) {
                 $start = strtotime($startDate);
                 $end = strtotime($endDate);
@@ -791,32 +797,23 @@ class OrderSheetController extends Controller
                 }
             }
 
-            // ✅ FIX 2: Cache data mentah selama 5 menit
-            // Semua request dengan parameter sama hanya fetch 1x ke server sewing
+            // Cache data mentah
             $items = Cache::remember($cacheKey, now()->addMinutes(5), function () use ($queryParams) {
 
                 Log::info('Fetching dari server sewing', $queryParams);
 
-                // Build URL manual agar semicolon tidak di-encode
                 $baseUrl = 'http://192.168.0.20/sewing/qa/ordersheet/get_ordersheet_data_json';
                 $queryString = http_build_query($queryParams, '', '&', PHP_QUERY_RFC3986);
-
-                // Kembalikan semicolon yang ter-encode
                 $queryString = str_replace('%3B', ';', $queryString);
 
                 $fullUrl = $baseUrl . '?' . $queryString;
-
                 Log::info('URL yang dipanggil: ' . $fullUrl);
 
                 $response = Http::timeout(60)->get($fullUrl);
 
-                // Log::info('Response status: ' . $response->status());
-                // Log::info('Response body: ' . $response->body());
-
                 if (!$response->successful()) {
                     Log::error('Sewing API gagal', [
                         'status' => $response->status(),
-                        // ✅ FIX 3: Jangan log body 2.4MB! Cukup 500 char pertama
                         'body'   => substr($response->body(), 0, 500),
                         'params' => $queryParams
                     ]);
@@ -836,7 +833,6 @@ class OrderSheetController extends Controller
                     throw new \RuntimeException('Struktur data dari server sewing tidak sesuai');
                 }
 
-                // ✅ FIX 4: Map + deduplikasi + sort — dilakukan SEKALI, lalu di-cache
                 return collect($rawData)
                     ->map(fn($item) => [
                         'id'                  => data_get($item, 'id') ?? data_get($item, 'ID'),
@@ -850,26 +846,22 @@ class OrderSheetController extends Controller
                         'ActualFOB'           => data_get($item, 'ActualFOB') ?? data_get($item, 'actual_fob'),
                         'GAC'                 => data_get($item, 'GAC') ?? data_get($item, 'GAC'),
                         'FinalDestination'    => data_get($item, 'FinalDestination') ?? data_get($item, 'FinalDestination'),
-                        // 'DocumentDate'        => data_get($item, 'DocumentDate') ?? data_get($item, 'document_date') ?? data_get($item, 'date'),
                     ])
                     ->unique('id')
                     ->sortByDesc(fn($item) => strtotime($item['GAC'] ?? '1970-01-01'))
                     ->values()
-                    ->all(); // ✅ simpan sebagai array biasa di cache, bukan Collection
+                    ->all(); 
             });
 
             $items = collect($items);
 
-            // Pagination
+            // Proses pembagian halaman
             $total    = $items->count();
             $results  = $items->slice(($page - 1) * $perPage, $perPage)->values();
 
             $paginator = new LengthAwarePaginator($results, $total, $perPage, $page, [
                 'path' => $request->url()
             ]);
-
-            // ✅ TAMBAHKAN LOG DI SINI
-            // Log::info("Data dikirim ke browser :", $paginator->items());
 
             return response()->json([
                 'success'      => true,
@@ -879,7 +871,6 @@ class OrderSheetController extends Controller
                 'data'         => $paginator->items(),
             ]);
         } catch (\RuntimeException $e) {
-            // Error yang kita throw sendiri (API gagal, struktur salah)
             return response()->json(['success' => false, 'message' => $e->getMessage()], 502);
         } catch (\Exception $e) {
             Log::error('Error di OrderSheetController', [

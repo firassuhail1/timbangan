@@ -110,15 +110,15 @@ function initSearch() {
 
         // PERBAIKAN LOGIKA:
         // Jika Halaman Baru Dimuat (kondisi: tanggal kosong DAN kolom search juga kosong)
-        if (!start && !end && !search) {
-            const today = new Date().toISOString().split('T')[0]; // Format: YYYY-MM-DD
-            start = today;
-            end = today;
+        // if (!start && !end && !search) {
+        //     const today = new Date().toISOString().split('T')[0]; // Format: YYYY-MM-DD
+        //     start = today;
+        //     end = today;
             
-            // Isi input date di HTML sebagai penanda default awal
-            if(document.getElementById('start_date')) document.getElementById('start_date').value = today;
-            if(document.getElementById('end_date')) document.getElementById('end_date').value = today;
-        }
+        //     // Isi input date di HTML sebagai penanda default awal
+        //     if(document.getElementById('start_date')) document.getElementById('start_date').value = today;
+        //     if(document.getElementById('end_date')) document.getElementById('end_date').value = today;
+        // }
 
         saveSearchState({ search, start, end, page })
 
@@ -1327,16 +1327,16 @@ function initHardwareScanner() {
 
         setIndicator('loading', `Memuat: ${qrcode}`)
 
-        const url = `${FG_API_BASE}?qrcode=${encodeURIComponent(qrcode)}`
-        Swal.fire({
-            toast: true,
-            position: 'top-end',
-            icon: 'info',
-            title: 'Debug Scanner',
-            html: `QR: <b>${qrcode}</b><br>URL: <small>${url}</small>`,
-            showConfirmButton: false,
-            timer: 5000,
-        })
+        // const url = `${FG_API_BASE}?qrcode=${encodeURIComponent(qrcode)}`
+        // Swal.fire({
+        //     toast: true,
+        //     position: 'top-end',
+        //     icon: 'info',
+        //     title: 'Debug Scanner',
+        //     html: `QR: <b>${qrcode}</b><br>URL: <small>${url}</small>`,
+        //     showConfirmButton: false,
+        //     timer: 5000,
+        // })
 
         try {
             const url = `${FG_API_BASE}?qrcode=${encodeURIComponent(qrcode)}`
