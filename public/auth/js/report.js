@@ -39,6 +39,23 @@
             '</div>';
     }
 
+    function progressHTML(sudah, target) {
+        if (!target || target <= 0) return '';
+        const pct = Math.min(100, Math.round((sudah / target) * 100));
+        const isDone = sudah >= target;
+        const barColor = isDone ? '#2dce89' : (pct >= 75 ? '#435ebe' : (pct >= 40 ? '#fb8c00' : '#ef5350'));
+        return `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:4px;font-size:10px;font-weight:700;max-width:100%;">
+            <span style="background:${isDone ? '#e6f9f0' : '#f0f4ff'};color:${isDone ? '#1a6a3e' : '#435ebe'};
+                padding:2px 7px;border-radius:4px;border:1px solid ${isDone ? '#48c78e' : '#c5d0f5'};">
+                ${sudah}/${target}
+            </span>
+            <div style="width:60px;height:6px;background:#e9ecef;border-radius:3px;overflow:hidden;">
+                <div style="width:${pct}%;height:100%;background:${barColor};border-radius:3px;transition:width 0.3s;"></div>
+            </div>
+            <span style="color:${isDone ? '#1a6a3e' : '#666'};font-size:9px;">${pct}%${isDone ? ' ✓' : ''}</span>
+        </div>`;
+    }
+
     // ─────────────────────────────────────────────────────────────
     // RENDER NIKE
     // ─────────────────────────────────────────────────────────────
@@ -157,7 +174,10 @@
                 pageRows.forEach(row => {
                     const r = row.order;
                     const infoTds = row.chunkIdx === 0 ?
-                        `<td class="td-order" rowspan="${row.rowspan}" style="text-align:left;font-size:10px;word-break:break-all;max-width:100px;">${r.kj}</td>` +
+                        `<td class="td-order" rowspan="${row.rowspan}" style="text-align:left;font-size:10px;word-break:break-all;max-width:100px;">
+                            ${r.kj}
+                            <div style="margin-top:3px;">${progressHTML(r.timbangans.length, r.total_karton_target)}</div>
+                        </td>` +
                         `<td rowspan="${row.rowspan}" style="font-size:11px;">${r.style || '-'}</td>` +
                         `<td rowspan="${row.rowspan}">${r.color || '-'}</td>` +
                         `<td rowspan="${row.rowspan}">${r.pcs || '-'}</td>` +
@@ -301,6 +321,10 @@
                             timbangans: chunk,
                             blockIdx,
                             totalCartonInLine: timbangans.length,
+                            total_karton_target: order.total_karton_target
+                                || (order.qty_order && order.pcs_default
+                                    ? Math.ceil(parseInt(order.qty_order) / parseInt(order.pcs_default))
+                                    : 0),
                             startNo: blockIdx * CARTON_PER_BLOCK + 1,
                         });
                     });
@@ -320,112 +344,240 @@
 
         function buildBlockHTML(block) {
             const isContinued = block.blockIdx > 0;
-            const startNo = block.startNo;
+            const COLS_PER_BLOCK = 10;
+            const MIN_DISPLAY_ROWS = 5;
             const cartons = block.timbangans;
+
+            // ── 1. GROUP PER TANGGAL ──
+            const byDate = {};
+            cartons.forEach(t => {
+                const d = (t.waktu_timbang || '').substring(0, 10) || 'Tanpa Tanggal';
+                if (!byDate[d]) byDate[d] = [];
+                byDate[d].push(t);
+            });
+            const sortedDates = Object.keys(byDate).sort();
+
+            // ── 2. HITUNG ROWS ──
+            let totalDataRows = 0;
+            sortedDates.forEach(date => {
+                totalDataRows += Math.ceil(byDate[date].length / COLS_PER_BLOCK);
+            });
+            const emptyRowsNeeded = Math.max(0, MIN_DISPLAY_ROWS - totalDataRows);
+            const remarkRowspan = (totalDataRows + emptyRowsNeeded) * 2;
+
+            // ── 3. BUILD ROWS ──
             let tbodyRows = '';
+            let globalCartonNo = block.startNo;
+            let isVeryFirstRow = true;
 
-            for (let row = 0; row < ROWS_PER_BLOCK; row++) {
-                const startIdx = row * COLS_PER_BLOCK;
-                const rowCartons = cartons.slice(startIdx, startIdx + COLS_PER_BLOCK);
-                const padded = [...rowCartons, ...Array(COLS_PER_BLOCK - rowCartons.length).fill(null)];
-                const rowTotalBerat = rowCartons.reduce((s, t) => s + parseFloat(t?.berat || 0), 0);
-                const hasData = rowCartons.length > 0;
-                let tdBoxes = '', tdWeights = '';
+            sortedDates.forEach(date => {
+                const dayCartons = byDate[date];
 
-                padded.forEach((t, colIdx) => {
-                    const no = startNo + startIdx + colIdx;
-                    tdBoxes += t ? `<td class="td-box" style="font-weight:600;font-size:10px;">${t.no_box || no}</td>` :
-                        `<td class="td-empty" style="color:#ddd;">-</td>`;
-                });
-                padded.forEach(t => {
-                    if (t) {
-                        const bv = parseFloat(t.berat);
-                        const mn = parseFloat(t.rasio_batas_beban_min || 0);
-                        const mx = parseFloat(t.rasio_batas_beban_max || 0);
-                        let cls = 'w-ok';
-                        if (mn > 0 && mx > 0) {
-                            if (bv < mn) cls = 'w-kurang';
-                            else if (bv > mx) cls = 'w-lebih';
+                for (let rowStart = 0; rowStart < dayCartons.length; rowStart += COLS_PER_BLOCK) {
+                    const rowCartons = dayCartons.slice(rowStart, rowStart + COLS_PER_BLOCK);
+                    const padded = [...rowCartons, ...Array(COLS_PER_BLOCK - rowCartons.length).fill(null)];
+                    const rowTotal = rowCartons.reduce((s, t) => s + parseFloat(t?.berat || 0), 0);
+                    const hasData = rowCartons.length > 0;
+
+                    let tdBoxes = '';
+                    let tdWeights = '';
+
+                    padded.forEach((t, ci) => {
+                        const no = globalCartonNo + ci;
+                        tdBoxes += t
+                            ? `<td class="td-box" style="font-weight:600;font-size:10px;">${t.no_box || no}</td>`
+                            : `<td class="td-empty" style="color:#ddd;">-</td>`;
+                    });
+
+                    padded.forEach(t => {
+                        if (t) {
+                            const bv = parseFloat(t.berat);
+                            const mn = parseFloat(t.rasio_batas_beban_min || 0);
+                            const mx = parseFloat(t.rasio_batas_beban_max || 0);
+                            let cls = 'w-ok';
+                            if (mn > 0 && mx > 0) {
+                                if (bv < mn) cls = 'w-kurang';
+                                else if (bv > mx) cls = 'w-lebih';
+                            }
+                            tdWeights += `<td class="td-w ${cls}"
+                                style="font-weight:700;font-size:11px;cursor:pointer;"
+                                data-riwayat='${JSON.stringify({
+                                    id:            t.id,
+                                    berat:         bv.toFixed(2),
+                                    no_box:        t.no_box || "-",
+                                    waktu_timbang: t.waktu_timbang || "-",
+                                    rasio_min:     t.rasio_batas_beban_min || 0,
+                                    rasio_max:     t.rasio_batas_beban_max || 0,
+                                    status:        t.status || "-",
+                                    id_user:       t.id_user || null,
+                                })}'
+                                onclick="showRiwayatDialog(this)"
+                            >${bv.toFixed(2)}</td>`;
+                        } else {
+                            tdWeights += `<td class="td-empty" style="color:#ddd;">-</td>`;
                         }
-                        tdWeights += `<td class="td-w ${cls}"
-                            style="font-weight:700;font-size:11px;cursor:pointer;"
-                            data-riwayat='${JSON.stringify({
-                                id:            t.id,
-                                berat:         bv.toFixed(2),
-                                no_box:        t.no_box || "-",
-                                waktu_timbang: t.waktu_timbang || "-",
-                                rasio_min:     t.rasio_batas_beban_min || 0,
-                                rasio_max:     t.rasio_batas_beban_max || 0,
-                                status:        t.status || "-",
-                                id_user:       t.id_user || null,
-                            })}'
-                            onclick="showRiwayatDialog(this)"
-                        >${bv.toFixed(2)}</td>`;
-                    } else {
-                        tdWeights += `<td class="td-empty" style="color:#ddd;">-</td>`;
-                    }
-                });
+                    });
 
-                const rowDate = rowCartons[0]?.waktu_timbang ? rowCartons[0].waktu_timbang.substring(0, 10) : '-';
-                tbodyRows +=
-                    `<tr>` +
-                    `<td class="td-date" rowspan="2" style="font-size:10px;color:#666;vertical-align:middle;white-space:nowrap;">${rowDate}</td>` +
-                    tdBoxes +
-                    `<td class="td-total" rowspan="2" style="font-weight:700;color:#2dce89;vertical-align:middle;">${hasData ? rowTotalBerat.toFixed(2) : '-'}</td>` +
-                    (row === 0 ?
-                        `<td rowspan="${ROWS_PER_BLOCK * 2}" style="vertical-align:top;padding:4px;" class="ket-cell">` +
-                        `<div class="ket-display" style="font-size:10px;cursor:pointer;min-height:24px;padding:3px 4px;border:1px dashed #ced4da;border-radius:3px;background:#fafafa;" title="Klik untuk edit" data-ordersheet-id="${block.ordersheet_id}">` +
-                        `${block.keterangan ? block.keterangan.replace(/</g, '&lt;') : '<em style="font-size:9px;color:#bbb;">Klik untuk tambah...</em>'}` +
-                        `</div>` +
-                        `<div class="ket-edit" style="display:none;flex-direction:column;gap:3px;margin-top:2px;">` +
-                        `<textarea class="ket-input" data-ordersheet-id="${block.ordersheet_id}" rows="3" placeholder="Tulis keterangan..." style="width:100%;font-size:10px;padding:4px;border:1px solid #ced4da;border-radius:4px;resize:vertical;box-sizing:border-box;">${(block.keterangan || '').replace(/</g, '&lt;')}</textarea>` +
-                        `<div style="display:flex;gap:3px;">` +
-                        `<button class="ket-save-btn" data-ordersheet-id="${block.ordersheet_id}" style="font-size:9px;padding:2px 5px;background:#435ebe;color:#fff;border:none;border-radius:3px;cursor:pointer;">💾</button>` +
-                        `<button class="ket-cancel-btn" style="font-size:9px;padding:2px 5px;background:#6c757d;color:#fff;border:none;border-radius:3px;cursor:pointer;">✕</button>` +
-                        `</div><span class="ket-status" style="font-size:9px;display:none;"></span>` +
-                        `</div></td>` : '') +
-                    `</tr><tr>${tdWeights}</tr>`;
+                    const remarkTd = isVeryFirstRow
+                        ? `<td rowspan="${remarkRowspan}" style="vertical-align:top;padding:4px;" class="ket-cell">
+                            <div class="ket-display"
+                                style="font-size:10px;cursor:pointer;min-height:24px;padding:3px 4px;
+                                border:1px dashed #ced4da;border-radius:3px;background:#fafafa;"
+                                title="Klik untuk edit"
+                                data-ordersheet-id="${block.ordersheet_id}">
+                                ${block.keterangan
+                                    ? block.keterangan.replace(/</g, '&lt;')
+                                    : '<em style="font-size:9px;color:#bbb;">Klik untuk tambah...</em>'}
+                            </div>
+                            <div class="ket-edit" style="display:none;flex-direction:column;gap:3px;margin-top:2px;">
+                                <textarea class="ket-input"
+                                    data-ordersheet-id="${block.ordersheet_id}"
+                                    rows="3"
+                                    placeholder="Tulis keterangan..."
+                                    style="width:100%;font-size:10px;padding:4px;border:1px solid #ced4da;
+                                    border-radius:4px;resize:vertical;box-sizing:border-box;"
+                                >${(block.keterangan || '').replace(/</g, '&lt;')}</textarea>
+                                <div style="display:flex;gap:3px;">
+                                    <button class="ket-save-btn"
+                                        data-ordersheet-id="${block.ordersheet_id}"
+                                        style="font-size:9px;padding:2px 5px;background:#435ebe;color:#fff;
+                                        border:none;border-radius:3px;cursor:pointer;">💾</button>
+                                    <button class="ket-cancel-btn"
+                                        style="font-size:9px;padding:2px 5px;background:#6c757d;color:#fff;
+                                        border:none;border-radius:3px;cursor:pointer;">✕</button>
+                                </div>
+                                <span class="ket-status" style="font-size:9px;display:none;"></span>
+                            </div>
+                        </td>`
+                        : '';
+
+                    tbodyRows +=
+                        `<tr>
+                            <td class="td-date" rowspan="2"
+                                style="font-size:10px;color:#666;vertical-align:middle;white-space:nowrap;">
+                                ${date}
+                            </td>
+                            ${tdBoxes}
+                            <td class="td-total" rowspan="2"
+                                style="font-weight:700;color:#2dce89;vertical-align:middle;">
+                                ${hasData ? rowTotal.toFixed(2) : '-'}
+                            </td>
+                            ${remarkTd}
+                        </tr>
+                        <tr>${tdWeights}</tr>`;
+
+                    globalCartonNo += rowCartons.length;
+                    isVeryFirstRow = false;
+                }
+            });
+
+            // ── 4. BARIS KOSONG — versi tanpa rowspan (paling aman) ──
+            if (emptyRowsNeeded > 0) {
+                const ec = `style="border:1px solid #e9ecef;color:#ddd;font-size:10px;
+                    text-align:center;padding:3px 2px;"`;
+
+                for (let r = 0; r < emptyRowsNeeded; r++) {
+                    let emptyBoxes = '';
+                    for (let i = 0; i < COLS_PER_BLOCK; i++) {
+                        emptyBoxes += `<td ${ec}>-</td>`;
+                    }
+
+                    // Baris atas: Date + boxes + Total (semua rowspan=1)
+                    tbodyRows += `<tr><td ${ec}>-</td>${emptyBoxes}<td ${ec}>-</td></tr>`;
+                    // Baris bawah: Date + boxes + Total (duplikat, tapi struktur tabel valid)
+                    tbodyRows += `<tr><td ${ec}>-</td>${emptyBoxes}<td ${ec}>-</td></tr>`;
+                }
             }
 
-            const continuedBadge = isContinued ?
-                `<span style="background:#fff3cd;color:#856404;font-size:10px;font-weight:600;padding:2px 8px;border-radius:4px;margin-left:8px;">Lanjutan</span>` : '';
-            const thHeaders = Array.from({ length: COLS_PER_BLOCK }, (_, i) => `<th style="min-width:50px;">#${i + 1}</th>`).join('');
-            const totalBerat = block.timbangans.reduce((s, t) => s + parseFloat(t?.berat || 0), 0).toFixed(2);
+            // ── 5. HEADER & WRAPPER (tidak berubah) ──
+            const checkingBadgeHTML = (checkingKe, fontSize = '10px') => {
+                const bg = checkingKe > 1 ? '#ff6b35' : '#6c757d';
+                return `<span style="background:${bg};color:#fff;font-size:${fontSize};font-weight:700;
+                    padding:2px 8px;border-radius:4px;margin-left:6px;">Checking #${checkingKe}</span>`;
+            };
+
+            const continuedBadge = isContinued
+                ? `<span style="background:#fff3cd;color:#856404;font-size:10px;font-weight:600;
+                    padding:2px 8px;border-radius:4px;margin-left:8px;">Lanjutan</span>`
+                : '';
+
+            const thHeaders = Array.from({ length: COLS_PER_BLOCK }, (_, i) =>
+                `<th style="min-width:50px;">#${i + 1}</th>`
+            ).join('');
+
+            const totalBerat = cartons
+                .reduce((s, t) => s + parseFloat(t?.berat || 0), 0)
+                .toFixed(2);
 
             return (
                 `<div class="non-nike-block" style="margin-bottom:12px;">` +
+
                 `<div class="nn-info-wrap">` +
                 `<div class="nn-info-left"><table class="nn-info-table">` +
-                `<tr><th colspan="2" style="background:#435ebe;color:#fff;text-align:center;font-size:11px;padding:4px;">CARTON WEIGHT REPORT ${continuedBadge}${checkingBadgeHTML(block.checking_ke)}` +
-                `<button class="btn-print-block" onclick="printSingleBlock(this)" style="float:right;background:#fff;color:#435ebe;border:none;border-radius:3px;padding:1px 6px;font-size:10px;cursor:pointer;font-weight:700;" data-block='${JSON.stringify(block).replace(/'/g, "&#39;")}'>` +
-                `<i class="bi bi-printer"></i> Print Block</button></th></tr>` +
+                `<tr><th colspan="2" style="background:#435ebe;color:#fff;text-align:center;font-size:11px;padding:4px;">
+                    CARTON WEIGHT REPORT ${continuedBadge}${checkingBadgeHTML(block.checking_ke)}
+                    <button class="btn-print-block" onclick="printSingleBlock(this)"
+                        style="float:right;background:#fff;color:#435ebe;border:none;border-radius:3px;
+                        padding:1px 6px;font-size:10px;cursor:pointer;font-weight:700;"
+                        data-block='${JSON.stringify(block).replace(/'/g, "&#39;")}'>
+                        <i class="bi bi-printer"></i> Print Block
+                    </button>
+                </th></tr>` +
                 `<tr><th>BUYER</th><td><strong>${block.buyer}</strong></td></tr>` +
                 `<tr><th>Order No. (KJ)</th><td><strong>${block.kj}</strong></td></tr>` +
                 `<tr><th>PO#</th><td>${block.po}</td></tr>` +
                 `<tr><th>Style</th><td>${block.style}</td></tr>` +
                 `<tr><th>Color</th><td>${block.color}</td></tr>` +
-                `<tr><th>Qty Order</th><td>${parseInt(block.qty_order || 0).toLocaleString()} pcs <span style="font-size:10px;color:#666;">${block.subcon ? 'S = ' + block.subcon : 'L = ' + (block.line || '-')} &nbsp;·&nbsp; M = ${block.pcs_default}</span></td></tr>` +
+                `<tr><th>Qty Order</th><td>
+                    ${parseInt(block.qty_order || 0).toLocaleString()} pcs
+                    <span style="font-size:10px;color:#666;">
+                        ${block.subcon ? 'S = ' + block.subcon : 'L = ' + (block.line || '-')}
+                        &nbsp;·&nbsp; M = ${block.pcs_default}
+                    </span>
+                </td></tr>` +
                 `<tr><th>Carton Weight Std.</th><td>${block.carton_weight_std ? parseFloat(block.carton_weight_std).toFixed(2) + ' kg' : '-'}</td></tr>` +
                 `<tr><th>Pcs Weight Std.</th><td>${block.pcs_weight_std ? parseFloat(block.pcs_weight_std).toFixed(2) + ' kg' : '-'}</td></tr>` +
                 `</table></div>` +
+
                 `<div class="nn-info-right"><table class="nn-info-table">` +
                 `<tr><th colspan="2" style="background:#435ebe;color:#fff;text-align:center;font-size:11px;padding:4px;">&nbsp;${continuedBadge}</th></tr>` +
                 `<tr><th>GAC Date</th><td>${block.gac_date}</td></tr>` +
                 `<tr><th>Destination</th><td>${block.destination}</td></tr>` +
                 `<tr><th>Inspector</th><td>${block.inspector}</td></tr>` +
-                `<tr><th>Total Carton</th><td><strong>${block.timbangans.length}</strong> / ${block.totalCartonInLine}</td></tr>` +
+                `<tr><th>Total Carton</th><td>
+                    <strong>${block.timbangans.length}</strong> / ${block.totalCartonInLine}
+                    <div style="margin-top:4px;">${progressHTML(block.totalCartonInLine, block.total_karton_target)}</div>
+                </td></tr>` +
                 `<tr><th>Total Berat</th><td><strong>${totalBerat} kg</strong></td></tr>` +
                 `</table>` +
+
                 `<div class="nn-sign-wrap" style="margin-top:6px;"><table class="nn-sign-table">` +
-                `<thead><tr><th>OPT QC TIMBANGAN</th><th>SPV QC</th><th>CHIEF FINISH GOOD</th></tr></thead>` +
+                `<thead><tr>
+                    <th>OPT QC TIMBANGAN</th>
+                    <th>SPV QC</th>
+                    <th>CHIEF FINISH GOOD</th>
+                </tr></thead>` +
                 `<tbody><tr>` +
                 `<td style="height:45px;vertical-align:bottom;font-weight:700;">${block.opt_qc !== '-' ? block.opt_qc : ''}</td>` +
                 `<td style="height:45px;vertical-align:bottom;font-weight:700;">${block.spv_qc !== '-' ? block.spv_qc : ''}</td>` +
                 `<td style="height:45px;vertical-align:bottom;font-weight:700;">${block.chief !== '-' ? block.chief : ''}</td>` +
-                `</tr></tbody></table></div></div></div>` +
+                `</tr></tbody></table></div>` +
+                `</div></div>` +
+
                 `<div class="nn-carton-wrap"><table class="nn-carton-table">` +
-                `<thead><tr><th rowspan="2" style="min-width:50px;">Date</th><th colspan="${COLS_PER_BLOCK}">Ctn. No &amp; Weight (kg)</th><th rowspan="2" style="min-width:50px;">Total (kg)</th><th rowspan="2" style="min-width:45px;">Remark</th></tr>` +
-                `<tr>${thHeaders}</tr></thead><tbody>${tbodyRows}</tbody></table></div></div>`
+                `<thead>
+                    <tr>
+                        <th rowspan="2" style="min-width:50px;">Date</th>
+                        <th colspan="${COLS_PER_BLOCK}">Ctn. No &amp; Weight (kg)</th>
+                        <th rowspan="2" style="min-width:50px;">Total (kg)</th>
+                        <th rowspan="2" style="min-width:45px;">Remark</th>
+                    </tr>
+                    <tr>${thHeaders}</tr>
+                </thead>` +
+                `<tbody>${tbodyRows}</tbody>` +
+                `</table></div>` +
+
+                `</div>`
             );
         }
 

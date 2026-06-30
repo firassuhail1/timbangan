@@ -2,10 +2,10 @@
 
 namespace App\Console\Commands;
 
-use App\Events\BeratUpdated;
+// use App\Events\BeratUpdated;
+use App\Console\Commands\WebSocketCalibration;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Log;
 use Ratchet\Client\Connector;
 use Ratchet\Client\WebSocket;
 use React\EventLoop\Loop;
@@ -64,7 +64,6 @@ class ListenTimbangan extends Command
 
     private function handleMessage(string $raw, WebSocket $conn): void
     {
-        Log::info('kesinief');
         $decoded = json_decode($raw, true);
         if (!$decoded) return;
 
@@ -90,11 +89,11 @@ class ListenTimbangan extends Command
             $espId = $data['esp_id'] ?? null;
             $berat = floatval($data['berat'] ?? 0);
             if (!$espId) return;
-
+            $calib = WebSocketCalibration::applyCalibration($berat, $espId);
             $this->info(sprintf(
                 '[Worker] %s → %.1f gr (stable: %s)',
                 $espId,
-                $berat,
+                $calib,
                 ($data['is_stable'] ?? false) ? 'ya' : 'tidak'
             ));
 
@@ -103,7 +102,7 @@ class ListenTimbangan extends Command
             if ($currentId) {
                 Cache::put(
                     "weight_preview_{$espId}_{$currentId}",
-                    $berat,
+                    $calib,
                     now()->addSeconds(30)
                 );
             }
@@ -114,7 +113,7 @@ class ListenTimbangan extends Command
                 'channel' => "timbangan.{$espId}",
                 'data'    => json_encode([
                     'espId' => $espId,
-                    'berat' => $berat,
+                    'berat' => $calib,
                 ]),
             ]));
 

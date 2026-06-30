@@ -1,5 +1,7 @@
 // Simpan order yang sedang aktif di variabel global/window
 window.currentSelectedItem = null;
+let currentProgress = { sudah: 0, target: 0, order_code: null, checking_ke: null }
+
 const FG_API_BASE = 'http://192.168.0.39/TimbanganApi/Qrcodefg.php'
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -414,6 +416,7 @@ function applyManualWeight(berat) {
     }
 
     document.getElementById('btnSimpanTimbang').disabled = false
+    updateSimpanButton()
     hitungLossWeight()
 }
 
@@ -431,6 +434,7 @@ function openModalForItem(item) {
     // SIMPAN DISINI agar bisa diakses oleh listener dropdown (triggerCheck)
     window.currentSelectedItem = item
     currentId      = item.id
+    currentOrderCode = getOrderCode(item)
     currentItemCtn = parseInt(item.Ctn) || 0
 
     fillModalFields(item)
@@ -460,6 +464,7 @@ function openModalForItem(item) {
         if (espId) startListening(espId)
 
         await checkAndPromptChecking(item)
+        await loadProgressModal(item)
 
     }, { once: true })
 
@@ -467,6 +472,19 @@ function openModalForItem(item) {
         stopPolling()
         stopListening()
         document.getElementById('manualWeight').value = ''
+
+        // ← Reset progress
+        currentProgress = { sudah: 0, target: 0, order_code: null, checking_ke: null }
+
+        // ← Kembalikan tombol ke state awal
+        const btn = document.getElementById('btnSimpanTimbang')
+        if (btn) {
+            btn.disabled  = true  // disabled by default, butuh berat dulu
+            btn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Simpan'
+            btn.classList.remove('btn-secondary')
+            btn.classList.add('btn-success')
+            btn.title = ''
+        }
 
         const toggle = document.getElementById('manualMode')
         const input  = document.getElementById('manualWeight')
@@ -489,7 +507,8 @@ async function checkAndPromptChecking(item) {
     console.log("--- Mencoba Fetch ---");
     console.log("Tipe:", tipeEl.value);
 
-    const params = new URLSearchParams({ order_code: item.id });
+    const orderCode = getOrderCode(item)
+    const params = new URLSearchParams({ order_code: orderCode });
 
     if (tipeEl.value === 'sewing') {
         if (!lineEl.value) {
@@ -557,6 +576,7 @@ async function checkAndPromptChecking(item) {
         if (result.isConfirmed) {
             document.getElementById('info_checking_ke').value = result.value;
             await loadKeteranganForOrdersheet()
+            await loadProgressModal(window.currentSelectedItem)
         }
 
     } catch (err) {
@@ -583,7 +603,7 @@ function initTimbangModal() {
 function fillModalFields(item) {
     const fields = {
         info_buyer: 'Buyer',
-        info_order_code: 'id',
+        // info_order_code: 'id',
         info_kj: 'KJ',
         info_purchaseordernumber: 'PurchaseOrderNumber',
         info_style: 'ProductName',
@@ -593,6 +613,11 @@ function fillModalFields(item) {
         info_FinalDestination: 'FinalDestination',
     }
 
+    // Jangan pakai fields mapping untuk order_code
+    // Handle manual:
+    const orderCodeEl = document.getElementById('info_order_code')
+    if (orderCodeEl) orderCodeEl.value = getOrderCode(item)
+        
     // Field yang SELALU di-overwrite dari API (identitas order)
     Object.keys(fields).forEach((id) => {
         const el = document.getElementById(id)
@@ -798,7 +823,8 @@ function updateBeratUI(berat) {
     // Data masuk = langsung stabil
     statusText.textContent = 'Stabil';
     statusText.className = 'badge bg-success fw-bold px-3 py-2';
-    btnSimpan.disabled = false;
+    btnSimpan.disabled = false
+    updateSimpanButton()
 
     // Play beep hanya sekali per item
     if (!hasPlayedStableBeepForThisItem) {
@@ -926,7 +952,13 @@ async function loadPreview() {
         }
 
         // Aktifkan tombol simpan
-        document.getElementById('btnSimpanTimbang').disabled = berat < 0.5
+        // document.getElementById('btnSimpanTimbang').disabled = berat < 0.5
+        if (berat >= 0.5) {
+            document.getElementById('btnSimpanTimbang').disabled = false
+            updateSimpanButton() // ← re-check progress
+        } else {
+            document.getElementById('btnSimpanTimbang').disabled = true
+        }
 
         latestPreview = {
             berat: berat.toFixed(2)
@@ -941,6 +973,89 @@ async function loadPreview() {
     }
 }
 
+async function loadProgressModal(item) {
+     console.log('=== loadProgressModal dipanggil ===')
+
+    const checkingKe = parseInt(document.getElementById('info_checking_ke')?.value) || 1
+
+    try {
+        const tipeEl   = document.getElementById('tipe_asal')
+        const lineEl   = document.getElementById('info_line')
+        const subconEl = document.getElementById('info_subcon')
+
+        console.log('tipe:', tipeEl?.value, 'line:', lineEl?.value, 'subcon:', subconEl?.value)
+
+        if (!tipeEl.value) { console.log('RETURN: tipe kosong'); return }
+        if (tipeEl.value === 'sewing' && !lineEl.value) { console.log('RETURN: line kosong'); return }
+        if (tipeEl.value === 'subcon' && !subconEl.value) { console.log('RETURN: subcon kosong'); return }
+
+        const orderCode = getOrderCode(item)
+        const params = new URLSearchParams({
+            order_code:  orderCode,
+            checking_ke: checkingKe,
+        })
+        if (tipeEl.value === 'sewing' && lineEl.value) params.append('line', lineEl.value)
+        if (tipeEl.value === 'subcon' && subconEl.value) params.append('subcon', subconEl.value)
+
+        const res  = await fetch('/user/order/checking-info?' + params)
+        const json = await res.json()
+        if (!json.success) return
+
+        const sudah        = parseInt(json.total_cartons) || 0
+        const pcsPerCarton = parseInt(json.pcs_per_carton) || 0
+        const qtyOrder     = parseInt(json.qty_order) || parseInt(item.Qty) || 0
+
+        // Hitung target dari data server, bukan dari item
+        const target = (pcsPerCarton > 0 && qtyOrder > 0)
+            ? Math.ceil(qtyOrder / pcsPerCarton)
+            : 0
+
+            currentProgress = {
+            sudah,
+            target,
+            order_code:  orderCode,
+            checking_ke: checkingKe,
+        }
+
+        // ← Update tombol segera
+        updateSimpanButton()
+
+        console.log('sudah:', sudah, 'pcsPerCarton:', pcsPerCarton, 'qtyOrder:', qtyOrder, 'target:', target)
+
+        if (!target) return
+
+        const pct    = Math.min(100, parseFloat(((sudah / target) * 100).toFixed(1)))
+        const isDone   = sudah >= target
+        const barColor = isDone ? '#2dce89' : (pct >= 75 ? '#435ebe' : (pct >= 40 ? '#fb8c00' : '#ef5350'))
+
+        let progressEl = document.getElementById('modal-progress-bar')
+        if (!progressEl) {
+            progressEl = document.createElement('div')
+            progressEl.id = 'modal-progress-bar'
+            progressEl.style.cssText = 'margin:8px 0 0;padding:8px 12px;background:#f8f9fa;border-radius:6px;border:1px solid #e9ecef;'
+            const alertEl = document.querySelector('#timbangModal .alert-success')
+            console.log('alertEl:', alertEl)
+            if (alertEl) alertEl.after(progressEl)
+        }
+
+        progressEl.innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
+                <span style="font-size:11px;font-weight:700;color:#435ebe;">
+                    Progress Checking #${checkingKe}
+                </span>
+                <span style="font-size:11px;font-weight:700;color:${isDone ? '#1a6a3e' : '#435ebe'};">
+                    ${sudah} / ${target} karton (${pct}%)${isDone ? ' ✓ Selesai' : ''}
+                </span>
+            </div>
+            <div style="height:8px;background:#e9ecef;border-radius:4px;overflow:hidden;">
+                <div style="width:${pct}%;height:100%;background:${barColor};border-radius:4px;transition:width 0.4s;"></div>
+            </div>
+        `
+    } catch(e) {
+        console.error('loadProgressModal error:', e)
+    }
+}
+
 async function loadKeteranganForOrdersheet() {
     const tipeEl     = document.getElementById('tipe_asal')
     const lineEl     = document.getElementById('info_line')
@@ -949,8 +1064,15 @@ async function loadKeteranganForOrdersheet() {
     const checkingEl = document.getElementById('info_checking_ke')
     if (!ketEl || !currentId) return
 
+    // SESUDAH — simpan orderCode saat openModalForItem
+    // tambah variable global
+    let currentOrderCode = null
+
+    // Di openModalForItem:
+    currentOrderCode = getOrderCode(item)
+
     const params = new URLSearchParams({
-        order_code:  currentId,
+        order_code:  currentOrderCode,
         checking_ke: checkingEl?.value || 1,
     })
     if (tipeEl.value === 'sewing' && lineEl.value)   params.append('line',   lineEl.value)
@@ -1671,6 +1793,25 @@ function initSaveButton() {
     if (!btnSimpan) return
  
     btnSimpan.addEventListener('click', async () => {
+        // ← GUARD PERTAMA: cek karton penuh
+        const activeOrderCode  = getOrderCode(window.currentSelectedItem)
+        const activeCheckingKe = parseInt(document.getElementById('info_checking_ke')?.value) || 1
+
+        if (
+            currentProgress.target > 0 &&
+            currentProgress.sudah >= currentProgress.target &&
+            currentProgress.order_code  === activeOrderCode &&
+            currentProgress.checking_ke === activeCheckingKe
+        ) {
+            Swal.fire({
+                icon: 'error',
+                title: 'Karton Penuh!',
+                html: `Sudah <b>${currentProgress.sudah}/${currentProgress.target} karton</b>.<br>Tidak bisa menambah timbangan lagi.`,
+                confirmButtonColor: '#435ebe',
+            })
+            return  // ← STOP, tidak lanjut ke simpan
+        }
+        
         if (!latestPreview || parseFloat(latestPreview.berat) < 0.05) {
             Swal.fire('Peringatan', 'Berat terlalu kecil atau belum terdeteksi!', 'warning')
             return
@@ -1702,6 +1843,13 @@ function initSaveButton() {
                 })
                 return
             }
+        }
+
+        // ✅ Cek batas karton
+        const progressEl = document.getElementById('modal-progress-bar')
+        if (progressEl) {
+            const sudahText = progressEl.querySelector('span:last-child')?.textContent || ''
+            // Ambil dari data yang sudah ada di loadProgressModal
         }
  
         const form     = document.getElementById('formOrdersheet')
@@ -1760,6 +1908,16 @@ function initSaveButton() {
  
                 // Reload laporan di bawah (tanpa reload halaman)
                 reloadReport()
+
+                // ← Update progress dan tombol
+                if (window.currentSelectedItem) {
+                    await loadProgressModal(window.currentSelectedItem)
+                    // loadProgressModal sudah panggil updateSimpanButton di dalamnya
+                }
+                
+                if (window.currentSelectedItem) {
+                    await loadProgressModal(window.currentSelectedItem);
+                }
  
             } else {
                 if (res.status === 422 && json?.errors) {
@@ -1775,6 +1933,39 @@ function initSaveButton() {
             btnSimpan.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Simpan'
         }
     })
+}
+
+function updateSimpanButton() {
+    const btn = document.getElementById('btnSimpanTimbang')
+    if (!btn) return
+
+    const activeOrderCode  = getOrderCode(window.currentSelectedItem)
+    const activeCheckingKe = parseInt(document.getElementById('info_checking_ke')?.value) || 1
+
+    const isProgressMatch = 
+        currentProgress.order_code  === activeOrderCode &&
+        currentProgress.checking_ke === activeCheckingKe
+
+    const isFull = 
+        isProgressMatch &&
+        currentProgress.target > 0 &&
+        currentProgress.sudah >= currentProgress.target
+
+    if (isFull) {
+        btn.disabled = true
+        btn.innerHTML = '<i class="fa-solid fa-ban"></i> Karton Penuh'
+        btn.classList.remove('btn-success')
+        btn.classList.add('btn-secondary')
+        btn.title = `Sudah ${currentProgress.sudah}/${currentProgress.target} karton — tidak bisa tambah lagi`
+    } else {
+        // Kembalikan ke state normal — tapi tetap disabled kalau belum ada berat
+        btn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Simpan'
+        btn.classList.remove('btn-secondary')
+        btn.classList.add('btn-success')
+        btn.title = ''
+        // Biarkan logic berat yang tentukan disabled/enabled
+        // Jangan paksa enabled di sini
+    }
 }
 
 // Ambil user id dari Blade
@@ -1908,8 +2099,8 @@ function showRiwayatDialog(el) {
     }
 
     const currentUserId = window.APP?.userId ?? null;
-    console.log(data.id_user);
-    console.log(currentUserId);
+    // console.log(data.id_user);
+    // console.log(currentUserId);
     const isMine = parseInt(data.id_user) === parseInt(currentUserId);
 
     const today = new Date().toISOString().split('T')[0];
@@ -2120,6 +2311,15 @@ async function switchDevice(deviceId) {
         console.error(err)
         Swal.fire('Error', 'Tidak dapat terhubung ke server', 'error')
     }
+}
+
+function getOrderCode(item) {
+    // Jika item.Order_code ada dan bukan angka murni → pakai itu
+    if (item.Order_code && isNaN(item.Order_code)) return item.Order_code
+    // Jika item.id bukan angka murni → ini produksi, item.id = order_code
+    if (item.id && isNaN(item.id)) return item.id
+    // Fallback: item.Order_code (lokal)
+    return item.Order_code || item.id
 }
 
 // Load saat halaman dibuka & refresh tiap 10 detik

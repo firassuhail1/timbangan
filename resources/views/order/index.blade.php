@@ -944,7 +944,7 @@
             });
 
             // Cek device saat modal timbangan akan dibuka
-            document.getElementById('timbangModal').addEventListener('show.bs.modal', function () {
+            document.getElementById('timbangModal').addEventListener('show.bs.modal', function() {
                 const espId = window.APP?.espId?.trim();
 
                 const oldBanner = document.getElementById('device-warning-banner');
@@ -1017,7 +1017,9 @@
             // Fungsi pembantu untuk memicu pengecekan
             function triggerCheck() {
                 if (window.currentSelectedItem) {
-                    checkAndPromptChecking(window.currentSelectedItem);
+                    checkAndPromptChecking(window.currentSelectedItem).then(() => {
+                        loadProgressModal(window.currentSelectedItem) // ← tambah ini
+                    });
                 } else {
                     console.warn("Item belum terpilih, fetch dibatalkan.");
                 }
