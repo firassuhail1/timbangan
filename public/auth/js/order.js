@@ -108,17 +108,16 @@ function initSearch() {
         let start    = document.getElementById('start_date')?.value || ''
         let end      = document.getElementById('end_date')?.value || ''
 
-        // PERBAIKAN LOGIKA:
         // Jika Halaman Baru Dimuat (kondisi: tanggal kosong DAN kolom search juga kosong)
-        // if (!start && !end && !search) {
-        //     const today = new Date().toISOString().split('T')[0]; // Format: YYYY-MM-DD
-        //     start = today;
-        //     end = today;
+        if (!start && !end && !search) {
+            const today = new Date().toISOString().split('T')[0]; // Format: YYYY-MM-DD
+            start = today;
+            end = today;
             
-        //     // Isi input date di HTML sebagai penanda default awal
-        //     if(document.getElementById('start_date')) document.getElementById('start_date').value = today;
-        //     if(document.getElementById('end_date')) document.getElementById('end_date').value = today;
-        // }
+            // Isi input date di HTML sebagai penanda default awal
+            if(document.getElementById('start_date')) document.getElementById('start_date').value = today;
+            if(document.getElementById('end_date')) document.getElementById('end_date').value = today;
+        }
 
         saveSearchState({ search, start, end, page })
 
