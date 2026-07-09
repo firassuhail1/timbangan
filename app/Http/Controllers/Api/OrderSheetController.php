@@ -1246,4 +1246,42 @@ class OrderSheetController extends Controller
             'keterangan'     => $ordersheet?->keterangan ?? '',
         ]);
     }
+
+    public function getOrderDefaults(Request $request)
+    {
+        $orderCode = $request->get('order_code');
+
+        if (!$orderCode) {
+            return response()->json(['success' => false, 'message' => 'order_code wajib diisi'], 422);
+        }
+
+        // Ambil ordersheet TERAKHIR dengan order_code ini yang sudah pernah ditimbang
+        $ordersheet = Ordersheet::where('Order_code', $orderCode)
+            ->whereHas('timbangans')
+            ->with(['timbangans' => function ($q) {
+                $q->orderByDesc('waktu_timbang');
+            }])
+            ->orderByDesc('checking_ke')
+            ->orderByDesc('id')
+            ->first();
+
+        if (!$ordersheet) {
+            return response()->json(['success' => true, 'found' => false]);
+        }
+
+        $lastTimbangan = $ordersheet->timbangans->first();
+
+        return response()->json([
+            'success'           => true,
+            'found'             => true,
+            'tipe_asal'         => $ordersheet->Line ? 'sewing' : ($ordersheet->Subcon ? 'subcon' : null),
+            'line'              => $ordersheet->Line,
+            'subcon'            => $ordersheet->Subcon,
+            'moc'               => $ordersheet->PCS, // isi per karton
+            'carton_weight_std' => $ordersheet->Carton_weight_std,
+            'pcs_weight_std'    => $ordersheet->Pcs_weight_std,
+            'rasio_min'         => $lastTimbangan->rasio_batas_beban_min ?? null,
+            'rasio_max'         => $lastTimbangan->rasio_batas_beban_max ?? null,
+        ]);
+    }
 }

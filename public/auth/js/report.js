@@ -23,6 +23,33 @@
 (function () {
     'use strict';
 
+    const reportDataCache = {};
+
+    function fmtDateForFilename(dateStr) {
+        if (!dateStr) return '';
+        const parts = dateStr.split('-'); // input type=date -> YYYY-MM-DD
+        if (parts.length !== 3) return dateStr.replace(/-/g, '');
+        const [y, m, d] = parts;
+        return `${d}${m}${y}`;
+    }
+
+    function injectPrintAllButtons(prefix, buttons) {
+        const filterBtn = document.getElementById(`btn-${prefix}-filter`);
+        if (!filterBtn) return;
+        const container = filterBtn.parentElement;
+        buttons.forEach(({ id, label, handler }) => {
+            if (document.getElementById(id)) return;
+            const btn = document.createElement('button');
+            btn.id = id;
+            btn.type = 'button';
+            btn.className = 'btn-filter';
+            btn.style.background = '#2dce89';
+            btn.innerHTML = `<i class="fas fa-print" style="font-size:10px;"></i> ${label}`;
+            btn.addEventListener('click', handler);
+            container.appendChild(btn);
+        });
+    }
+
     // ─────────────────────────────────────────────────────────────
     // UTILS
     // ─────────────────────────────────────────────────────────────
@@ -706,6 +733,12 @@
             const json = await res.json();
             if (!json.success) throw new Error(json.message || 'Gagal memuat data.');
 
+            reportDataCache[cfg.idPrefix] = {
+                nike: json.nike || [],
+                non_nike: json.non_nike || [],
+                start, end
+            };
+
             renderNike(cfg.nikeEl, cfg.nikeBadge, json.nike || [], cfg.idPrefix + '-nk');
             renderNonNike(cfg.nonNikeEl, cfg.nonNikeBadge, json.non_nike || [], cfg.idPrefix + '-nn');
         } catch (err) {
@@ -770,6 +803,19 @@
     function initMyReport() {
         initTabs('my-report-wrap', 'my', 'my');
 
+        injectPrintAllButtons('my', [
+            { id: 'btn-my-print-nike', label: 'Print Semua NIKE', handler: () => {
+                const d = reportDataCache['my'];
+                if (!d) { Swal.fire('Info', 'Tampilkan data dulu.', 'info'); return; }
+                printAllNike(d.nike, `NIKE_${fmtDateForFilename(d.start)}_${fmtDateForFilename(d.end)}`);
+            }},
+            { id: 'btn-my-print-nonnike', label: 'Print Semua NON-NIKE', handler: () => {
+                const d = reportDataCache['my'];
+                if (!d) { Swal.fire('Info', 'Tampilkan data dulu.', 'info'); return; }
+                printAllNonNike(d.non_nike, `NON_NIKE_${fmtDateForFilename(d.start)}_${fmtDateForFilename(d.end)}`);
+            }},
+        ]);
+        
         let loaded = false;
 
         function load() {
@@ -808,6 +854,19 @@
     function initFormalReport() {
         initTabs('formal-report-wrap', 'formal', 'formal');
 
+        injectPrintAllButtons('formal', [
+            { id: 'btn-formal-print-nike', label: 'Print Semua NIKE', handler: () => {
+                const d = reportDataCache['formal'];
+                if (!d) { Swal.fire('Info', 'Tampilkan data dulu.', 'info'); return; }
+                printAllNike(d.nike, `NIKE_${fmtDateForFilename(d.start)}_${fmtDateForFilename(d.end)}`);
+            }},
+            { id: 'btn-formal-print-nonnike', label: 'Print Semua NON-NIKE', handler: () => {
+                const d = reportDataCache['formal'];
+                if (!d) { Swal.fire('Info', 'Tampilkan data dulu.', 'info'); return; }
+                printAllNonNike(d.non_nike, `NON_NIKE_${fmtDateForFilename(d.start)}_${fmtDateForFilename(d.end)}`);
+            }},
+        ]);
+        
         function load() {
             const start = document.getElementById('formal-date-start')?.value || '';
             const end = document.getElementById('formal-date-end')?.value || '';
@@ -843,6 +902,15 @@
     async function initBuyerReport() {
         initTabs('buyer-report-wrap', 'buyer', 'buyer');
 
+        injectPrintAllButtons('buyer', [
+            { id: 'btn-buyer-print-all', label: 'Print Semua', handler: () => {
+                const d = reportDataCache['buyer'];
+                const buyerName = document.getElementById('buyer-select')?.value;
+                if (!d || !buyerName) { Swal.fire('Info', 'Pilih buyer & klik Tampilkan dulu.', 'info'); return; }
+                printAllBuyer(d.nike, d.non_nike, buyerName, d.start, d.end);
+            }},
+        ]);
+        
         try {
             const res = await fetch('/user/order/buyers', {
                 headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
@@ -1001,6 +1069,122 @@
         window.open(URL.createObjectURL(blob), '_blank');
     }
 
+    function buildNikePrintRows(rowSet, COLS) {
+        const result = [];
+        rowSet.forEach(r => {
+            const chunks = chunkArray(r.timbangans, COLS);
+            const rowspan = chunks.length;
+            chunks.forEach((chunk, chunkIdx) => {
+                const padded = [...chunk, ...Array(COLS - chunk.length).fill(null)];
+                const chunkLen = chunk.length;
+                let tdBerats = '';
+                padded.forEach(t => {
+                    tdBerats += t
+                        ? `<td class="td-berat">${parseFloat(t.berat).toFixed(2)}</td>`
+                        : `<td class="td-empty">-</td>`;
+                });
+                result.push({ order: r, chunkIdx, rowspan, chunkLen, tdBerats });
+            });
+        });
+        return result;
+    }
+
+    function buildNikeTableHTML(pageRows, COLS, ROWS_PER_PAGE) {
+        let thNums = '';
+        for (let i = 1; i <= COLS; i++) thNums += `<th style="min-width:28px;font-size:9px;">${i}</th>`;
+
+        let tbody = '';
+        pageRows.forEach(row => {
+            const r = row.order;
+            const checkBadge = (parseInt(r.checking_ke) || 1) > 1
+                ? ` <span style="background:#ff6b35;color:#fff;font-size:6.5px;padding:1px 3px;border-radius:2px;">#${r.checking_ke}</span>` : '';
+            const infoTds = row.chunkIdx === 0 ?
+                `<td class="td-order" rowspan="${row.rowspan}" style="text-align:left;font-size:10px;word-break:break-all;max-width:100px;">${r.kj}${checkBadge}</td>` +
+                `<td rowspan="${row.rowspan}" style="font-size:11px;">${r.style || '-'}</td>` +
+                `<td rowspan="${row.rowspan}">${r.color || '-'}</td>` +
+                `<td rowspan="${row.rowspan}">${r.pcs || '-'}</td>` +
+                `<td rowspan="${row.rowspan}">${r.qty_order || '-'}</td>` +
+                `<td rowspan="${row.rowspan}" style="font-size:10px;">${r.gac_date || '-'}</td>` +
+                `<td rowspan="${row.rowspan}" style="font-size:10px;max-width:80px;">${r.destination || '-'}</td>` +
+                `<td rowspan="${row.rowspan}">${r.line || '-'}</td>` +
+                `<td rowspan="${row.rowspan}">${r.carton_weight_std || '-'}</td>` : '';
+            const ketTd = row.chunkIdx === 0 ?
+                `<td rowspan="${row.rowspan}" style="min-width:80px;vertical-align:top;padding:4px;font-size:8px;">${(r.keterangan || '').replace(/</g, '&lt;').replace(/>/g, '&gt;') || '-'}</td>` : '';
+            tbody += `<tr>${infoTds}${row.tdBerats}<td class="td-total">${row.chunkLen}</td>${ketTd}</tr>`;
+        });
+
+        const emptyNeeded = ROWS_PER_PAGE - pageRows.length;
+        if (emptyNeeded > 0) {
+            const es = 'style="border:1px solid #ccc;"';
+            let ei = '', eb = '';
+            for (let i = 0; i < 9; i++) ei += `<td ${es}>-</td>`;
+            for (let i = 0; i < COLS; i++) eb += `<td ${es}>-</td>`;
+            for (let r = 0; r < emptyNeeded; r++) tbody += `<tr>${ei}${eb}<td ${es}>-</td><td ${es}></td></tr>`;
+        }
+
+        return `<table class="main-tbl"><thead><tr><th rowspan="2" style="min-width:80px;">Order No.</th><th rowspan="2">Style</th><th rowspan="2">CLR</th><th rowspan="2">Isi<br>Karton</th><th rowspan="2">Qty<br>Order</th><th rowspan="2">GAC</th><th rowspan="2">Destination</th><th rowspan="2">Dari<br>Line</th><th rowspan="2">Standar<br>Berat</th><th colspan="${COLS}" class="bg-blue">Actual Berat Karton</th><th rowspan="2">Total<br>Karton</th><th rowspan="2">Ket</th></tr><tr>${thNums}</tr></thead><tbody>${tbody}</tbody></table>`;
+    }
+
+    function nikePrintCSS() {
+        return '@page{size:A4 landscape;margin:6mm 8mm;}*{box-sizing:border-box;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;}table{border-spacing:0;}body{font-family:"Segoe UI",Arial,sans-serif;font-size:8px;color:#000;margin:0;padding:0;}.print-page{page-break-after:always;}.print-page:last-child{page-break-after:auto;}.form-header{display:flex;align-items:stretch;border:1.5px solid #333;border-bottom:none;margin-bottom:0;}.logo-area{width:110px;min-width:110px;border-right:1px solid #333;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:4px;gap:3px;}.title-area{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:4px 8px;border-right:1px solid #333;}.title-area h4{margin:0;font-size:13px;font-weight:700;text-align:center;text-transform:uppercase;}.title-area p{margin:2px 0 0;font-size:10px;text-align:center;}.doc-area{width:175px;min-width:175px;}.doc-area table{width:100%;border-collapse:collapse;height:100%;}.doc-area td{border:1px solid #ddd;padding:2px 4px;vertical-align:middle;font-size:7px;}.doc-area td:first-child{font-weight:600;white-space:nowrap;background:#f5f5f5;width:52%;}.sub-header{display:flex;align-items:stretch;border:1.5px solid #333;margin-bottom:4px;}.hari-tanggal-area{flex:1;display:flex;align-items:center;padding:4px 8px;font-size:9px;font-weight:600;border-right:1px solid #333;}.sign-area-3{width:430px;min-width:430px;display:flex;align-items:stretch;}.sign-tbl-3{width:100%;height:100%;border-collapse:collapse;font-size:7px;text-align:center;}.sign-tbl-3 th{background:#f0f0f0!important;border:1px solid #999!important;padding:2px 3px;font-weight:700;font-size:6.5px;vertical-align:middle;color:#000!important;}.sign-tbl-3 td.sign-td{border:1px solid #999;height:50px;vertical-align:bottom;padding:2px 6px;font-weight:700;font-size:7px;min-width:130px;}table.main-tbl{width:100%;border-collapse:collapse;font-size:7.5px;}table.main-tbl th{background:#435ebe!important;color:#fff!important;padding:2px 3px;border:1px solid #3551b0;text-align:center;}table.main-tbl td{padding:2px 3px;border:1px solid #ccc!important;text-align:center;vertical-align:middle;}.bg-blue{background:#2d4fad!important;}';
+    }
+
+    async function printAllNike(rows, filenameBase) {
+        if (!rows || !rows.length) {
+            Swal.fire('Info', 'Tidak ada data NIKE pada rentang tanggal ini.', 'info');
+            return;
+        }
+        const ROWS_PER_PAGE = 24;
+        const COLS = 25;
+        const LOGO_BASE64 = await getLogoForPrint();
+        const printed = new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+        const byDate = {};
+        rows.forEach(r => {
+            const tgl = r.tanggal || 'Tanpa Tanggal';
+            if (!byDate[tgl]) byDate[tgl] = [];
+            byDate[tgl].push(r);
+        });
+        const sortedDates = Object.keys(byDate).sort((a, b) => {
+            const parse = d => { const [dd, mm, yyyy] = (d || '').split('-'); return new Date(`${yyyy}-${mm}-${dd}`); };
+            return parse(a) - parse(b);
+        });
+
+        const datePages = sortedDates.map(tgl => ({
+            date: tgl,
+            pages: chunkArray(buildNikePrintRows(byDate[tgl], COLS), ROWS_PER_PAGE)
+        }));
+        const totalPages = datePages.reduce((s, dp) => s + dp.pages.length, 0);
+
+        let pagesHTML = '';
+        let counter = 0;
+        datePages.forEach(dp => {
+            const hariTanggal = dp.date !== 'Tanpa Tanggal'
+                ? new Date(dp.date.split('-').reverse().join('-')).toLocaleDateString('id-ID', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })
+                : '-';
+            dp.pages.forEach(pageRows => {
+                counter++;
+                const firstOrder = pageRows.length > 0 ? pageRows[0].order : null;
+                const optQc = firstOrder?.opt_qc && firstOrder.opt_qc !== '-' ? firstOrder.opt_qc : '';
+                const spvQc = firstOrder?.spv_qc && firstOrder.spv_qc !== '-' ? firstOrder.spv_qc : '';
+                const chief = firstOrder?.chief && firstOrder.chief !== '-' ? firstOrder.chief : '';
+
+                pagesHTML += `<div class="print-page">` +
+                    `<div class="form-header"><div class="logo-area">${LOGO_BASE64 ? `<img src="${LOGO_BASE64}" style="width:60px;height:auto;max-height:50px;object-fit:contain;" />` : '<div class="logo-box">M</div>'}</div>` +
+                    `<div class="title-area"><h4>PT. Kanindo Makmur Jaya</h4><p><strong>CARTON WEIGHT REPORT</strong></p><p style="font-size:9px;color:#555;">Nike &nbsp;·&nbsp; Lembar ${counter}/${totalPages}</p></div>` +
+                    `<div class="doc-area"><table><tr><td>No. Dokumen</td><td>&nbsp;</td></tr><tr><td>Tgl. Terbit</td><td>&nbsp;</td></tr><tr><td>Revisi</td><td>&nbsp;</td></tr><tr><td>Tgl. Efektif</td><td>&nbsp;</td></tr><tr><td>Departemen</td><td>&nbsp;</td></tr></table></div></div>` +
+                    `<div class="sub-header"><div class="hari-tanggal-area">HARI &amp; TANGGAL : ${hariTanggal}<br><span style="font-size:7.5px;font-weight:400;color:#555;">Dicetak: ${printed}</span></div>` +
+                    `<div class="sign-area-3"><table class="sign-tbl-3"><thead><tr><th>OPT QC TIMBANGAN</th><th>SPV QC</th><th>CHIEF FINISH GOOD</th></tr></thead><tbody><tr><td class="sign-td">${optQc}</td><td class="sign-td">${spvQc}</td><td class="sign-td">${chief}</td></tr></tbody></table></div></div>` +
+                    buildNikeTableHTML(pageRows, COLS, ROWS_PER_PAGE) +
+                    `</div>`;
+            });
+        });
+
+        const html = `<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><title>${filenameBase}</title><style>${nikePrintCSS()}</style></head><body>${pagesHTML}<script>window.onload=()=>{window.print();}<\/script></body></html>`;
+        const blob = new Blob([html], { type: 'text/html' });
+        window.open(URL.createObjectURL(blob), '_blank');
+    }
+
     // ─────────────────────────────────────────────────────────────
     // PRINT: NON-NIKE PAGE
     // ─────────────────────────────────────────────────────────────
@@ -1092,6 +1276,163 @@
 
         const blob = new Blob([html], { type: 'text/html' });
         window.open(URL.createObjectURL(blob), '_blank');
+    }
+
+    function buildNonNikePrintBlocks(orderList) {
+        const COLS_PER_BLOCK = 10;
+        const CARTON_PER_BLOCK = COLS_PER_BLOCK * 5;
+        const blocks = [];
+        orderList.forEach(order => {
+            (order.by_line || []).forEach(lineGroup => {
+                const timbangans = lineGroup.timbangans || [];
+                const cartonChunks = chunkArray(timbangans, CARTON_PER_BLOCK);
+                cartonChunks.forEach((chunk, blockIdx) => {
+                    blocks.push({
+                        buyer: order.buyer || '-', kj: order.kj || order.order_code || '-',
+                        order_code: order.order_code || '-', po: order.po || '-',
+                        style: order.style || '-', color: order.color || '-',
+                        qty_order: order.qty_order || 0,
+                        carton_weight_std: order.carton_weight_std, pcs_weight_std: order.pcs_weight_std,
+                        gac_date: order.gac_date || '-', destination: order.destination || '-',
+                        inspector: order.inspector || '-', opt_qc: order.opt_qc || '-',
+                        spv_qc: order.spv_qc || '-', chief: order.chief || '-',
+                        line: lineGroup.line, subcon: order.subcon || null,
+                        checking_ke: parseInt(order.checking_ke) || 1,
+                        pcs_default: order.pcs_default || '-',
+                        ordersheet_id: order.ordersheet_id || '', keterangan: order.keterangan || '',
+                        timbangans: chunk, blockIdx, totalCartonInLine: timbangans.length,
+                        total_karton_target: order.total_karton_target
+                            || (order.qty_order && order.pcs_default
+                                ? Math.ceil(parseInt(order.qty_order) / parseInt(order.pcs_default)) : 0),
+                        startNo: blockIdx * CARTON_PER_BLOCK + 1,
+                    });
+                });
+            });
+        });
+        return blocks;
+    }
+
+    function buildNonNikeBlockPrintHTML(block) {
+        const COLS = 10, ROWS = 5;
+        const isContinued = block.blockIdx > 0;
+        const cartons = block.timbangans;
+        let tbodyRows = '';
+
+        for (let row = 0; row < ROWS; row++) {
+            const startIdx = row * COLS;
+            const rowCartons = cartons.slice(startIdx, startIdx + COLS);
+            const padded = [...rowCartons, ...Array(COLS - rowCartons.length).fill(null)];
+            const rowTotal = rowCartons.reduce((s, t) => s + parseFloat(t?.berat || 0), 0);
+            const hasData = rowCartons.length > 0;
+            const rowDate = rowCartons[0]?.waktu_timbang?.substring(0, 10) || '-';
+            let tdBoxes = '', tdWeights = '';
+
+            padded.forEach((t, ci) => {
+                const no = block.startNo + startIdx + ci;
+                tdBoxes += t ? `<td>${t.no_box || no}</td>` : `<td style="color:#ddd;">-</td>`;
+                if (t) {
+                    const bv = parseFloat(t.berat);
+                    const mn = parseFloat(t.rasio_batas_beban_min || 0);
+                    const mx = parseFloat(t.rasio_batas_beban_max || 0);
+                    let sty = '';
+                    if (mn > 0 && mx > 0) {
+                        if (bv < mn) sty = 'color:red;font-weight:bold;';
+                        else if (bv > mx) sty = 'color:orange;font-weight:bold;';
+                    }
+                    tdWeights += `<td style="${sty}">${bv.toFixed(2)}</td>`;
+                } else {
+                    tdWeights += `<td style="color:#ddd;">-</td>`;
+                }
+            });
+
+            tbodyRows +=
+                `<tr><td rowspan="2" style="font-size:7px;color:#555;vertical-align:middle;white-space:nowrap;">${rowDate}</td>${tdBoxes}<td rowspan="2" style="font-weight:700;vertical-align:middle;">${hasData ? rowTotal.toFixed(2) : '-'}</td>` +
+                (row === 0 ? `<td rowspan="${ROWS * 2}" style="vertical-align:top;padding:3px;font-size:7px;">${block.keterangan || '-'}</td>` : '') +
+                `</tr><tr>${tdWeights}</tr>`;
+        }
+
+        const thCols = Array.from({ length: COLS }, (_, i) => `<th>#${i + 1}</th>`).join('');
+        const checkingBadge = block.checking_ke > 1 ?
+            `<span style="background:#ff6b35;color:#fff;padding:1px 6px;border-radius:3px;font-size:7px;">Checking #${block.checking_ke}</span>` : '';
+
+        return `<div class="block-wrap"><div class="block-title">CARTON WEIGHT REPORT &nbsp;—&nbsp; Laporan Timbangan Karton${isContinued ? ' <span style="background:#fff3cd;color:#856404;padding:1px 6px;border-radius:3px;font-size:8px;">Lanjutan</span>' : ''}${checkingBadge}</div>` +
+            `<div class="block-info"><div class="block-info-left"><table class="info-tbl">` +
+            `<tr><td>BUYER</td><td><strong>${block.buyer}</strong></td></tr>` +
+            `<tr><td>Order No.</td><td><strong>${block.kj}</strong></td></tr>` +
+            `<tr><td>PO#</td><td>${block.po}</td></tr>` +
+            `<tr><td>Style</td><td>${block.style}</td></tr>` +
+            `<tr><td>Qty Order</td><td>${parseInt(block.qty_order || 0).toLocaleString()} pcs</td></tr>` +
+            `<tr><td>Ctn / Less Ctn</td><td>${block.timbangans.length} / -</td></tr>` +
+            `<tr><td>Carton Wgt Std.</td><td>${block.carton_weight_std ? parseFloat(block.carton_weight_std).toFixed(2) + ' kg' : '-'}</td></tr>` +
+            `<tr><td>Pcs Wgt Std.</td><td>${block.pcs_weight_std ? parseFloat(block.pcs_weight_std).toFixed(2) + ' kg' : '-'}</td></tr>` +
+            `<tr><td colspan="2"><span style="font-size:8px;">${block.subcon ? 'S = <strong>' + block.subcon + '</strong>' : 'L = <strong>' + (block.line || '-') + '</strong>'} &nbsp;&nbsp; M = <strong>${block.pcs_default}</strong></span></td></tr>` +
+            `</table></div><div class="block-info-right"><table class="info-tbl">` +
+            `<tr><td>GAC date</td><td>${block.gac_date}</td></tr>` +
+            `<tr><td>Destination</td><td>${block.destination}</td></tr>` +
+            `<tr><td>Inspector</td><td>${block.inspector}</td></tr>` +
+            `</table><table class="sign-tbl"><tr><th>OPT QC TIMBANGAN</th><th>SPV QC</th><th>CHIEF FINISH GOOD</th></tr>` +
+            `<tr><td style="height:20px;vertical-align:bottom;">${block.opt_qc !== '-' ? block.opt_qc : ''}</td>` +
+            `<td style="height:20px;vertical-align:bottom;">${block.spv_qc !== '-' ? block.spv_qc : ''}</td>` +
+            `<td style="height:20px;vertical-align:bottom;">${block.chief !== '-' ? block.chief : ''}</td></tr></table>` +
+            `</div></div>` +
+            `<table class="carton-tbl"><thead><tr><th rowspan="2">Date</th><th colspan="${COLS}">Ctn. No &amp; Weight (Kg)</th><th rowspan="2">Total (kg)</th><th rowspan="2">Remark</th></tr><tr>${thCols}</tr></thead><tbody>${tbodyRows}</tbody></table></div>`;
+    }
+
+    function nonNikePrintCSS() {
+        return `@page{size:210mm 330mm;margin:4mm 6mm;}*{box-sizing:border-box;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;}body{font-family:"Segoe UI",Arial,sans-serif;font-size:7px;color:#000;margin:0;padding:0;}.print-page{page-break-after:always;}.print-page:last-child{page-break-after:auto;}.page-grid{display:grid;grid-template-columns:1fr;grid-template-rows:repeat(4,1fr);gap:1mm;height:calc(310mm - 22mm);}.block-wrap{border:1px solid #999;border-radius:2px;overflow:hidden;display:flex;flex-direction:column;min-height:0;}.block-title{background:#435ebe!important;color:#fff!important;text-align:center;font-size:7px;font-weight:700;padding:1px 3px;}.block-info{display:flex;border-bottom:1px solid #ccc;}.block-info-left{width:55%;padding:1px 3px;border-right:1px solid #ccc;}.block-info-right{width:45%;padding:1px 3px;display:flex;flex-direction:column;}.info-tbl{width:100%;border-collapse:collapse;font-size:6.5px;}.info-tbl td{padding:0 2px;border:none;line-height:1.3;}.info-tbl td:first-child{color:#555;width:38%;font-weight:600;white-space:nowrap;}.info-tbl td:last-child{font-weight:600;}.sign-tbl{width:100%;border-collapse:collapse;font-size:6px;text-align:center;margin-top:2px;}.sign-tbl th{background:#f0f0f0!important;border:1px solid #999!important;padding:1px;font-weight:700;font-size:6px;}.sign-tbl td{border:1px solid #999!important;height:28px!important;vertical-align:bottom!important;padding:2px!important;font-weight:700;font-size:6.5px;line-height:normal!important;}.carton-tbl{width:100%;border-collapse:collapse;font-size:6px;flex:1;}.carton-tbl th{background:#435ebe!important;color:#fff!important;border:1px solid #000!important;padding:1px 0!important;text-align:center;font-weight:700;line-height:1.1;}.carton-tbl td{border:1px solid #ccc!important;padding:0px 0!important;text-align:center;vertical-align:middle;line-height:0;font-size:7px;}.carton-tbl tbody tr{height:auto!important;}.form-header{display:flex;align-items:stretch;border:1.5px solid #333;margin-bottom:5px;}.logo-area{width:110px;min-width:110px;border-right:1px solid #333;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:4px;gap:3px;}.title-area{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:4px 8px;border-right:1px solid #333;}.title-area h4{margin:0;font-size:13px;font-weight:700;text-align:center;text-transform:uppercase;}.title-area p{margin:2px 0 0;font-size:10px;text-align:center;}.doc-area{width:175px;min-width:175px;}.doc-area table{width:100%;border-collapse:collapse;height:100%;}.doc-area td{border:1px solid #ddd;padding:2px 4px;vertical-align:middle;font-size:7px;}.doc-area td:first-child{font-weight:600;white-space:nowrap;background:#f5f5f5;width:52%;}`;
+    }
+
+    async function printAllNonNike(orders, filenameBase) {
+        if (!orders || !orders.length) {
+            Swal.fire('Info', 'Tidak ada data NON-NIKE pada rentang tanggal ini.', 'info');
+            return;
+        }
+        const BLOCKS_PER_PAGE = 4;
+        const LOGO_BASE64 = await getLogoForPrint();
+        const allBlocks = buildNonNikePrintBlocks(orders);
+
+        const byDate = {};
+        allBlocks.forEach(b => {
+            const tgl = b.timbangans?.[0]?.waktu_timbang?.substring(0, 10) || 'Tanpa Tanggal';
+            if (!byDate[tgl]) byDate[tgl] = [];
+            byDate[tgl].push(b);
+        });
+        const sortedDates = Object.keys(byDate).sort();
+        const totalPages = sortedDates.reduce((s, tgl) => s + chunkArray(byDate[tgl], BLOCKS_PER_PAGE).length, 0);
+
+        let pageCounter = 0;
+        let pagesHTML = '';
+        sortedDates.forEach(tgl => {
+            chunkArray(byDate[tgl], BLOCKS_PER_PAGE).forEach(pageBlocks => {
+                pageCounter++;
+                const blocksHTML = pageBlocks.map(b => buildNonNikeBlockPrintHTML(b)).join('');
+                pagesHTML += `<div class="print-page">` +
+                    `<div class="form-header"><div class="logo-area">${LOGO_BASE64 ? `<img src="${LOGO_BASE64}" style="width:60px;height:auto;max-height:50px;object-fit:contain;" />` : '<div class="logo-box">M</div>'}</div>` +
+                    `<div class="title-area"><h4>PT. Kanindo Makmur Jaya</h4><p><strong>CARTON WEIGHT REPORT</strong></p><p style="font-size:9px;color:#555;">Non-Nike &nbsp;·&nbsp; Lembar ${pageCounter}/${totalPages} &nbsp;·&nbsp; ${tgl}</p></div>` +
+                    `<div class="doc-area"><table><tr><td>No. Dokumen</td><td>&nbsp;</td></tr><tr><td>Tgl. Terbit</td><td>&nbsp;</td></tr><tr><td>Revisi</td><td>&nbsp;</td></tr><tr><td>Tgl. Efektif</td><td>&nbsp;</td></tr><tr><td>Departemen</td><td>&nbsp;</td></tr></table></div></div>` +
+                    `<div class="page-grid">${blocksHTML}</div>` +
+                    `</div>`;
+            });
+        });
+
+        const html = `<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><title>${filenameBase}</title><style>${nonNikePrintCSS()}</style></head><body>${pagesHTML}<script>window.onload=()=>{window.print();}<\/script></body></html>`;
+        const blob = new Blob([html], { type: 'text/html' });
+        window.open(URL.createObjectURL(blob), '_blank');
+    }
+
+    async function printAllBuyer(nikeRows, nonNikeOrders, buyerName, start, end) {
+        const filenameBase = `${buyerName.toUpperCase().replace(/\s+/g, '_')}_${fmtDateForFilename(start)}_${fmtDateForFilename(end)}`;
+        const hasNike = nikeRows && nikeRows.length;
+        const hasNonNike = nonNikeOrders && nonNikeOrders.length;
+
+        if (!hasNike && !hasNonNike) {
+            Swal.fire('Info', 'Tidak ada data untuk buyer ini pada rentang tanggal tersebut.', 'info');
+            return;
+        }
+        if (hasNike) await printAllNike(nikeRows, filenameBase);
+        if (hasNonNike) {
+            setTimeout(() => printAllNonNike(nonNikeOrders, filenameBase), hasNike ? 700 : 0);
+        }
     }
 
     // ─────────────────────────────────────────────────────────────

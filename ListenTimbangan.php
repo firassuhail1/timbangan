@@ -6,6 +6,7 @@ namespace App\Console\Commands;
 use App\Console\Commands\WebSocketCalibration;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Ratchet\Client\Connector;
 use Ratchet\Client\WebSocket;
 use React\EventLoop\Loop;
@@ -89,7 +90,9 @@ class ListenTimbangan extends Command
             $espId = $data['esp_id'] ?? null;
             $berat = floatval($data['berat'] ?? 0);
             if (!$espId) return;
+            Log::info('berhasil masuk, berat diteruskan by cache 1');
             $calib = WebSocketCalibration::applyCalibration($berat, $espId);
+            Log::info('berhasil masuk, berat diteruskan by cache');
             $this->info(sprintf(
                 '[Worker] %s → %.1f gr (stable: %s)',
                 $espId,
