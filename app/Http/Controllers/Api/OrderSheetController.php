@@ -303,6 +303,12 @@ class OrderSheetController extends Controller
 
         $nikeRows = $nikeOrders->map(function ($o) {
             $firstDate = optional($o->timbangans->first())->waktu_timbang;
+
+            // source of truth, alih alih ambil dari field pcs di orderhseet (mengatasi jika ada less pcs)
+            $pcsMajority = $o->timbangans->groupBy('pcs')
+                ->sortByDesc(fn($g) => $g->count())
+                ->keys()->first() ?? $o->PCS;
+
             return [
                 'ordersheet_id'     => $o->id,
                 'keterangan'        => $o->keterangan ?? '',
@@ -324,6 +330,9 @@ class OrderSheetController extends Controller
                 'carton_weight_std' => $o->Carton_weight_std,
                 'tanggal'           => $firstDate
                     ? \Carbon\Carbon::parse($firstDate)->format('d-m-Y') : '-',
+                'total_karton_target' => ($pcsMajority > 0 && $o->Qty_order > 0)
+                    ? (int) ceil($o->Qty_order / $pcsMajority)
+                    : 0,
                 'timbangans'        => $o->timbangans->map(fn($t) => [
                     'id'            => $t->id,
                     'id_user'       => $t->id_user,
@@ -359,9 +368,13 @@ class OrderSheetController extends Controller
         $allTimbang = $orderGroup->flatMap(fn($o) => $o->timbangans)
             ->sortBy('waktu_timbang')->values();
 
-        $byLine = $orderGroup->groupBy('Line')->sortKeys()->map(function ($lineOrders, $line) {
+        $byLine = $orderGroup->groupBy('Line')->sortKeys()->map(function ($lineOrders, $line) use ($first) {
             $timbangans = $lineOrders->flatMap(fn($o) => $o->timbangans)
                 ->sortBy('waktu_timbang')->values();
+
+            $pcsMajority = $first->timbangans->groupBy('pcs')
+                ->sortByDesc(fn($g) => $g->count())
+                ->keys()->first() ?? $first->PCS;
 
             return [
                 'line'         => $line,
@@ -381,6 +394,9 @@ class OrderSheetController extends Controller
                     'rasio_batas_beban_max' => $t->rasio_batas_beban_max,
                 ])->values()->toArray(),
                 'total_carton' => $timbangans->count(),
+                'total_karton_target' => ($pcsMajority > 0 && $first->Qty_order > 0)
+                    ? (int) ceil($first->Qty_order / $pcsMajority)
+                    : 0,
                 'total_berat'  => $timbangans->sum('berat'),
                 'qty_sudah'    => $timbangans->sum('pcs'),
             ];
@@ -392,6 +408,11 @@ class OrderSheetController extends Controller
         $earliestTs      = $earliestTimbang
             ? (\Carbon\Carbon::parse($earliestTimbang)->timestamp)
             : 0;
+
+        $pcsMajority = $allTimbang->groupBy('pcs')
+            ->sortByDesc(fn($g) => $g->count())
+            ->keys()->first() ?? $first->PCS;
+
 
         return [
             'ordersheet_id'     => $first->id,          // ← tambahkan
@@ -406,7 +427,7 @@ class OrderSheetController extends Controller
             'line'              => $first->Line,
             'subcon'            => $first->Subcon,
             'checking_ke'       => (int) ($first->checking_ke ?? 1),
-            'pcs_default'       => $first->PCS,
+            'pcs_default'       => $pcsMajority,
             'qty_order'         => $first->Qty_order,
             'less_ctn'          => $first->Less_Ctn,
             'pcs_less_ctn'      => $first->Pcs_Less_Ctn,
@@ -498,6 +519,9 @@ class OrderSheetController extends Controller
         // ── Format NIKE (tidak berubah dari versi asli) ──
         $nikeRows = $nike->map(function ($o) {
             $firstDate = optional($o->timbangans->first())->waktu_timbang;
+            $pcsMajority = $o->timbangans->groupBy('pcs')
+                ->sortByDesc(fn($g) => $g->count())
+                ->keys()->first() ?? $o->PCS;
             return [
                 'ordersheet_id' => $o->id,           // ← tambahkan
                 'keterangan'    => $o->keterangan ?? '', // ← tambahkan
@@ -522,6 +546,9 @@ class OrderSheetController extends Controller
                 'carton_weight_std' => $o->Carton_weight_std,
                 'tanggal'           => $firstDate
                     ? \Carbon\Carbon::parse($firstDate)->format('d-m-Y') : '-',
+                'total_karton_target' => ($pcsMajority > 0 && $o->Qty_order > 0)
+                    ? (int) ceil($o->Qty_order / $pcsMajority)
+                    : 0,
                 'timbangans'        => $o->timbangans->map(fn($t) => [
                     'id'       => $t->id,
                     'id_user'  => $t->id_user,
@@ -629,6 +656,9 @@ class OrderSheetController extends Controller
         // Nike rows (sama seperti formalReport)
         $nikeRows = $nike->map(function ($o) {
             $firstDate = optional($o->timbangans->first())->waktu_timbang;
+            $pcsMajority = $o->timbangans->groupBy('pcs')
+                ->sortByDesc(fn($g) => $g->count())
+                ->keys()->first() ?? $o->PCS;
             return [
                 'ordersheet_id' => $o->id,           // ← tambahkan
                 'keterangan'    => $o->keterangan ?? '', // ← tambahkan
@@ -653,6 +683,9 @@ class OrderSheetController extends Controller
                 'carton_weight_std' => $o->Carton_weight_std,
                 'tanggal'           => $firstDate
                     ? \Carbon\Carbon::parse($firstDate)->format('d-m-Y') : '-',
+                'total_karton_target' => ($pcsMajority > 0 && $o->Qty_order > 0)
+                    ? (int) ceil($o->Qty_order / $pcsMajority)
+                    : 0,
                 'timbangans'        => $o->timbangans->map(fn($t) => [
                     'id'       => $t->id,        // ← tambah
                     'id_user'  => $t->id_user,   // ← tambah
@@ -747,7 +780,6 @@ class OrderSheetController extends Controller
 
     //     $data = $query->orderBy('DocumentDate', 'desc')->paginate($perPage);
 
-    //     Log::info('data : ' . $data);
     //     return response()->json([
     //         'success' => true,
     //         'total' => $data->total(),
@@ -763,27 +795,21 @@ class OrderSheetController extends Controller
         $search    = $request->query('search');
         $startDate = $request->query('start_date');
         $endDate   = $request->query('end_date');
-        $perPage   = min((int) $request->query('per_page', 10), 9999);
+        // $perPage   = 10;
+        $perPage = min((int) $request->query('per_page', 10), 9999);
         $page      = (int) $request->query('page', 1);
 
-        $isInitialLoad = empty($search) && empty($startDate) && empty($endDate);
-
-        if ($isInitialLoad) {
-            // Paksa minta data 3 hari terakhir saja ke server sewing agar tidak crash (2.4MB)
-            $startDate = date('Y-m-d', strtotime('-3 days'));
-            $endDate   = date('Y-m-d');
-        }
-        
         $queryParams = array_filter([
             'search'     => $search,
             'start_date' => $startDate,
             'end_date'   => $endDate,
         ]);
 
-        // ✅ FIX UTAMA: Masukkan unsur page dan per_page ke dalam cache key!
-        $cacheKey = 'ordersheet_' . md5(serialize($queryParams) . "_p_{$page}_lim_{$perPage}");
+        // Cache key unik per kombinasi parameter
+        $cacheKey = 'ordersheet_' . md5(serialize($queryParams));
 
         try {
+            // VALIDASI: Batasi range tanggal maksimal 3 bulan
             if ($startDate && $endDate) {
                 $start = strtotime($startDate);
                 $end = strtotime($endDate);
@@ -797,23 +823,32 @@ class OrderSheetController extends Controller
                 }
             }
 
-            // Cache data mentah
+            // Cache data mentah selama 5 menit
+            // Semua request dengan parameter sama hanya fetch 1x ke server sewing
             $items = Cache::remember($cacheKey, now()->addMinutes(5), function () use ($queryParams) {
 
                 Log::info('Fetching dari server sewing', $queryParams);
 
+                // Build URL manual agar semicolon tidak di-encode
                 $baseUrl = 'http://192.168.0.20/sewing/qa/ordersheet/get_ordersheet_data_json';
                 $queryString = http_build_query($queryParams, '', '&', PHP_QUERY_RFC3986);
+
+                // Kembalikan semicolon yang ter-encode
                 $queryString = str_replace('%3B', ';', $queryString);
 
                 $fullUrl = $baseUrl . '?' . $queryString;
+
                 Log::info('URL yang dipanggil: ' . $fullUrl);
 
                 $response = Http::timeout(60)->get($fullUrl);
 
+                // Log::info('Response status: ' . $response->status());
+                // Log::info('Response body: ' . $response->body());
+
                 if (!$response->successful()) {
                     Log::error('Sewing API gagal', [
                         'status' => $response->status(),
+                        // Jangan log body 2.4MB! Cukup 500 char pertama
                         'body'   => substr($response->body(), 0, 500),
                         'params' => $queryParams
                     ]);
@@ -833,6 +868,7 @@ class OrderSheetController extends Controller
                     throw new \RuntimeException('Struktur data dari server sewing tidak sesuai');
                 }
 
+                // Map + deduplikasi + sort — dilakukan SEKALI, lalu di-cache
                 return collect($rawData)
                     ->map(fn($item) => [
                         'id'                  => data_get($item, 'id') ?? data_get($item, 'ID'),
@@ -846,22 +882,26 @@ class OrderSheetController extends Controller
                         'ActualFOB'           => data_get($item, 'ActualFOB') ?? data_get($item, 'actual_fob'),
                         'GAC'                 => data_get($item, 'GAC') ?? data_get($item, 'GAC'),
                         'FinalDestination'    => data_get($item, 'FinalDestination') ?? data_get($item, 'FinalDestination'),
+                        // 'DocumentDate'        => data_get($item, 'DocumentDate') ?? data_get($item, 'document_date') ?? data_get($item, 'date'),
                     ])
                     ->unique('id')
                     ->sortByDesc(fn($item) => strtotime($item['GAC'] ?? '1970-01-01'))
                     ->values()
-                    ->all(); 
+                    ->all(); // ✅ simpan sebagai array biasa di cache, bukan Collection
             });
 
             $items = collect($items);
 
-            // Proses pembagian halaman
+            // Pagination
             $total    = $items->count();
             $results  = $items->slice(($page - 1) * $perPage, $perPage)->values();
 
             $paginator = new LengthAwarePaginator($results, $total, $perPage, $page, [
                 'path' => $request->url()
             ]);
+
+            // ✅ TAMBAHKAN LOG DI SINI
+            // Log::info("Data dikirim ke browser :", $paginator->items());
 
             return response()->json([
                 'success'      => true,
@@ -871,6 +911,7 @@ class OrderSheetController extends Controller
                 'data'         => $paginator->items(),
             ]);
         } catch (\RuntimeException $e) {
+            // Error yang kita throw sendiri (API gagal, struktur salah)
             return response()->json(['success' => false, 'message' => $e->getMessage()], 502);
         } catch (\Exception $e) {
             Log::error('Error di OrderSheetController', [
@@ -1080,11 +1121,19 @@ class OrderSheetController extends Controller
 
     public function getCheckingInfo(Request $request)
     {
-        $orderCode = $request->get('order_code');
-        $line      = $request->get('line');
-        $subcon    = $request->get('subcon');
+        $orderCode  = $request->get('order_code');
+        $line       = $request->get('line');
+        $subcon     = $request->get('subcon');
+        $checkingKe = $request->get('checking_ke', null);
 
-        // Bangun base query
+        Log::info('getCheckingInfo params:', [
+            'order_code'  => $orderCode,
+            'line'        => $line,
+            'subcon'      => $subcon,
+            'checking_ke' => $checkingKe,
+        ]);
+
+        // Bangun base query DULU
         $baseQuery = Ordersheet::where('Order_code', $orderCode);
 
         if ($line) {
@@ -1093,23 +1142,65 @@ class OrderSheetController extends Controller
             $baseQuery->where('Subcon', $subcon);
         }
 
-        // Ambil max_checking dengan clone agar query utama tidak rusak
-        $maxChecking = (int) ((clone $baseQuery)->max('checking_ke') ?? 0);
+        // Ambil max_checking
+        $maxChecking  = (int) ((clone $baseQuery)->max('checking_ke') ?? 0);
         $totalCartons = 0;
 
-        if ($maxChecking > 0) {
-            // Cari data berdasarkan max_checking
+        if ($checkingKe) {
+            // Hitung carton untuk checking_ke spesifik yang diminta (untuk modal progress)
+            $specificOrdersheet = (clone $baseQuery)->where('checking_ke', $checkingKe)->first();
+            $totalCartons = $specificOrdersheet ? $specificOrdersheet->timbangans()->count() : 0;
+        } elseif ($maxChecking > 0) {
+            // Behavior lama — ambil dari max_checking (untuk prompt pilih sesi)
             $lastOrdersheet = (clone $baseQuery)->where('checking_ke', $maxChecking)->first();
-            if ($lastOrdersheet) {
-                $totalCartons = $lastOrdersheet->timbangans()->count();
-            }
+            $totalCartons   = $lastOrdersheet ? $lastOrdersheet->timbangans()->count() : 0;
         }
 
+        // Tambah: hitung pcs per karton dari timbangans yang ada
+        $pcsPerCarton = 0;
+        $qtyOrder = 0;
+
+        $targetOrdersheet = (clone $baseQuery)->first();
+        if ($targetOrdersheet) {
+            $qtyOrder = (int) $targetOrdersheet->Qty_order;
+            // Ambil pcs yang paling sering muncul di timbangans (sama seperti report.js)
+            $pcsPerCarton = (int) ($targetOrdersheet->timbangans()
+                ->select('pcs')
+                ->get()
+                ->groupBy('pcs')
+                ->sortByDesc(fn($g) => $g->count())
+                ->keys()
+                ->first() ?? $targetOrdersheet->PCS ?? 0);
+        }
+
+        $refOrdersheet = (clone $baseQuery)->orderByDesc('checking_ke')->first();
+
+        Log::info('ref ordersheet:', [
+            'id'          => $refOrdersheet?->id,
+            'Order_code'  => $refOrdersheet?->Order_code,
+            'Line'        => $refOrdersheet?->Line,
+            'checking_ke' => $refOrdersheet?->checking_ke,
+            'Qty_order'   => $refOrdersheet?->Qty_order,
+            'PCS'         => $refOrdersheet?->PCS,
+        ]);
+
+        // Cek timbangans langsung
+        if ($refOrdersheet) {
+            $allTimbang = $refOrdersheet->timbangans()->get(['id', 'pcs', 'berat']);
+            Log::info('timbangans count:', ['count' => $allTimbang->count()]);
+            Log::info('timbangans sample:', $allTimbang->take(3)->toArray());
+        }
+
+        Log::info('total cartons : ' . $totalCartons);
+        Log::info('pcs per cartons : ' . $pcsPerCarton);
+
         return response()->json([
-            'success'      => true,
-            'max_checking' => $maxChecking,
-            'next_checking' => $maxChecking + 1,
-            'total_cartons' => $totalCartons,
+            'success'        => true,
+            'max_checking'   => $maxChecking,
+            'next_checking'  => $maxChecking + 1,
+            'total_cartons'  => $totalCartons,
+            'pcs_per_carton'  => $pcsPerCarton,
+            'qty_order'       => $qtyOrder,
         ]);
     }
 

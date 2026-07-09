@@ -362,7 +362,7 @@ class WeightController extends Controller
             return response()->json(['success' => false], 403);
         }
 
-        Log::info('device : ' . $device);
+        // Log::info('device : ' . $device);
         // Broadcast perintah tare ke ESP32 via Reverb
         broadcast(new TareCommand($device->esp_id));
 
@@ -594,45 +594,80 @@ class WeightController extends Controller
         try {
             // Tentukan checking_ke
             $checkingKe = (int) $request->input('checking_ke', 1);
+            $line   = $request->Tipe_Asal === 'sewing' ? trim($request->Line)   : null;
+            $subcon = $request->Tipe_Asal === 'subcon' ? trim($request->Subcon) : null;
+
+            // ── DEBUG LOG ──
+            Log::info('Mencari ordersheet dengan:', [
+                'Order_code'  => $request->Order_code,
+                'checking_ke' => $checkingKe,
+                'Line_raw'    => $request->Line,
+                'Line_trim'   => $line,
+                'Subcon_raw'  => $request->Subcon,
+                'Tipe_Asal'   => $request->Tipe_Asal,
+            ]);
 
             // ✅ updateOrCreate: 1 Order_code = 1 record Ordersheet
             // Setiap timbang carton baru TIDAK membuat Ordersheet baru
             // Cari ordersheet yang cocok dengan checking_ke ini
-            $ordersheet = Ordersheet::updateOrCreate(
-                [
+            $ordersheet = Ordersheet::where('Order_code', $request->Order_code)
+                ->where('checking_ke', $checkingKe)
+                ->when($line !== null, fn($q) => $q->where('Line', $line))
+                ->when($subcon,        fn($q) => $q->where('Subcon', $subcon))
+                ->when($line === null && !$subcon, fn($q) => $q->whereNull('Line')->whereNull('Subcon'))
+                ->orderBy('id')
+                ->first();
+
+            Log::info('Hasil query ordersheet:', [
+                'found'          => $ordersheet ? 'YA' : 'TIDAK',
+                'ordersheet_id'  => $ordersheet?->id,
+                'ordersheet_line' => $ordersheet?->Line,
+            ]);
+
+            $dataUpdate = [
+                'id_user'           => Auth::id(),
+                'id_device'         => $device->id,
+                'KJ'                => $request->KJ,
+                'Buyer'             => $request->Buyer,
+                'PO'                => $request->PO,
+                'Style'             => $request->Style,
+                'ColorDescription'  => $request->ColorDescription,
+                'Qty_order'         => $request->Qty_order,
+                'Line'              => $request->Tipe_Asal === 'sewing' ? $request->Line : null,
+                'Subcon'            => $request->Tipe_Asal === 'subcon' ? $request->Subcon : null,
+                'Carton_weight_std' => $request->Carton_weight_std,
+                'Pcs_weight_std'    => $request->Pcs_weight_std,
+                'Ctn'               => $request->Ctn,
+                'Less_Ctn'          => $request->Less_Ctn,
+                'Pcs_Less_Ctn'      => $request->Pcs_Less_Ctn,
+                'Gac_date'          => $request->Gac_date,
+                'Destination'       => $request->Destination,
+                'Inspector'         => $request->Inspector,
+                'OPT_QC_TIMBANGAN'  => $request->OPT_QC_TIMBANGAN ?? Auth::user()->username,
+                'SPV_QC'            => $request->SPV_QC,
+                'CHIEF_FINISH_GOOD' => $request->CHIEF_FINISH_GOOD,
+                'checking_ke'       => $checkingKe,
+                'keterangan'        => $request->keterangan ?? null,
+                'status'            => 'Success',
+            ];
+
+            if (!$ordersheet) {
+                // CREATE — set PCS dari request (karton pertama, pasti normal)
+                $dataUpdate['PCS'] = $request->PCS;
+                $ordersheet = Ordersheet::create(array_merge($dataUpdate, [
                     'Order_code'  => $request->Order_code,
-                    'Line'        => $request->Tipe_Asal === 'sewing' ? $request->Line : null,
-                    'Subcon'      => $request->Tipe_Asal === 'subcon' ? $request->Subcon : null,
-                    'checking_ke' => $checkingKe,
-                ],
-                [
-                    'id_user'           => Auth::id(),
-                    'id_device'         => $device->id,
-                    'KJ'                => $request->KJ,
-                    'Buyer'             => $request->Buyer,
-                    'PO'                => $request->PO,
-                    'Style'             => $request->Style,
-                    'ColorDescription'  => $request->ColorDescription,
-                    'Qty_order'         => $request->Qty_order,
-                    'Line'              => $request->Tipe_Asal === 'sewing' ? $request->Line : null,
-                    'Subcon'            => $request->Tipe_Asal === 'subcon' ? $request->Subcon : null,
-                    'Carton_weight_std' => $request->Carton_weight_std,
-                    'Pcs_weight_std'    => $request->Pcs_weight_std,
-                    'PCS'               => $request->PCS,
-                    'Ctn'               => $request->Ctn,
-                    'Less_Ctn'          => $request->Less_Ctn,
-                    'Pcs_Less_Ctn'      => $request->Pcs_Less_Ctn,
-                    'Gac_date'          => $request->Gac_date,
-                    'Destination'       => $request->Destination,
-                    'Inspector'         => $request->Inspector,
-                    'OPT_QC_TIMBANGAN'  => $request->OPT_QC_TIMBANGAN ?? Auth::user()->username,
-                    'SPV_QC'            => $request->SPV_QC,
-                    'CHIEF_FINISH_GOOD' => $request->CHIEF_FINISH_GOOD,
-                    'checking_ke'       => $checkingKe,
-                    'keterangan'        => $request->keterangan ?? null,  // ← tambahkan ini
-                    'status'            => 'Success',
-                ]
-            );
+                    // 'Line'        => $request->Tipe_Asal === 'sewing' ? $request->Line : null,
+                    // 'Subcon'      => $request->Tipe_Asal === 'subcon' ? $request->Subcon : null,
+                    // 'checking_ke' => $checkingKe,
+                ]));
+            } else {
+                // UPDATE — JANGAN update PCS, pertahankan nilai awal
+                // Kecuali PCS di DB masih null/0 (belum pernah diset)
+                if (!$ordersheet->PCS || $ordersheet->PCS == 0) {
+                    $dataUpdate['PCS'] = $request->PCS;
+                }
+                $ordersheet->update($dataUpdate);
+            }
 
             $berat = floatval($request->berat);
 
