@@ -107,6 +107,8 @@ Route::middleware(['auth', 'role:user'])->prefix('user')->group(function () {
     Route::post('/order/update-keterangan', [OrderSheetController::class, 'updateKeterangan']);
     Route::get('/order/checking-info', [OrderSheetController::class, 'getCheckingInfo']);
 
+    Route::get('/order/get-defaults', [OrderSheetController::class, 'getOrderDefaults']);
+
     // tambah data ordersheet
     Route::get('/ordersheet-view/create', [OrderSheetController::class, 'create'])->name('ordersheet.create');
     Route::post('/ordersheet/store', [OrderSheetController::class, 'store'])->name('ordersheet.store');

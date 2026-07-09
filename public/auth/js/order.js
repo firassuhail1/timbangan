@@ -456,6 +456,7 @@ function openModalForItem(item) {
             })
         } catch {}
 
+        await loadOrderDefaults(item)
         await loadPreview()
         await loadKeteranganForOrdersheet()
         hitungLossWeight()
@@ -697,6 +698,70 @@ function fillModalFields(item) {
 
     const ketEl = document.getElementById('info_keterangan')
     if (ketEl) ketEl.value = ''
+}
+
+async function loadOrderDefaults(item) {
+    const orderCode = getOrderCode(item)
+    if (!orderCode) return
+
+    try {
+        const res  = await fetch('/user/order/get-defaults?' + new URLSearchParams({ order_code: orderCode }))
+        const json = await res.json()
+
+        if (!json.success || !json.found) return
+
+        // Tipe asal + line/subcon — hanya isi kalau user belum pilih apa-apa
+        const tipeEl = document.getElementById('tipe_asal')
+        if (tipeEl && !tipeEl.value && json.tipe_asal) {
+            tipeEl.value = json.tipe_asal
+            toggleAsalInput(json.tipe_asal)
+        }
+
+        if (json.tipe_asal === 'sewing') {
+            const lineEl = document.getElementById('info_line')
+            if (lineEl && !lineEl.value && json.line) lineEl.value = json.line
+        } else if (json.tipe_asal === 'subcon') {
+            const subconEl = document.getElementById('info_subcon')
+            if (subconEl && !subconEl.value && json.subcon) subconEl.value = json.subcon
+        }
+
+        // MOC (pcs per karton)
+        const pcsEl = document.getElementById('info_pcs')
+        if (pcsEl && (!pcsEl.value || pcsEl.value.trim() === '') && json.moc) {
+            pcsEl.value = json.moc
+        }
+
+        // Carton weight std & pcs weight std
+        const cartonEl = document.getElementById('info_carton_weight')
+        if (cartonEl && (!cartonEl.value || cartonEl.value.trim() === '') && json.carton_weight_std) {
+            cartonEl.value = json.carton_weight_std
+        }
+        const pcsWeightEl = document.getElementById('info_pcs_weight')
+        if (pcsWeightEl && (!pcsWeightEl.value || pcsWeightEl.value.trim() === '') && json.pcs_weight_std) {
+            pcsWeightEl.value = json.pcs_weight_std
+        }
+
+        // Batas min & max
+        const minEl = document.getElementById('rasio_batas_beban_min')
+        const maxEl = document.getElementById('rasio_batas_beban_max')
+        if (minEl && (!minEl.value || minEl.value.trim() === '') && json.rasio_min != null) {
+            minEl.value = json.rasio_min
+        }
+        if (maxEl && (!maxEl.value || maxEl.value.trim() === '') && json.rasio_max != null) {
+            maxEl.value = json.rasio_max
+        }
+
+        hitungLossWeight()
+
+        // Kalau line/subcon baru keisi otomatis, trigger checkAndPromptChecking + progress
+        if (tipeEl?.value) {
+            await checkAndPromptChecking(item)
+            await loadProgressModal(item)
+        }
+
+    } catch (err) {
+        console.error('loadOrderDefaults error:', err)
+    }
 }
 
 function formatDateForInput(dateStr) {

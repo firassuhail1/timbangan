@@ -6,6 +6,7 @@ namespace App\Console\Commands;
 use App\Console\Commands\WebSocketCalibration;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Ratchet\Client\Connector;
 use Ratchet\Client\WebSocket;
 use React\EventLoop\Loop;
