@@ -1,3 +1,24 @@
+/**
+ * report.js
+ * Semua logika Formal Report, My Report, Buyer Report.
+ * Dipisah dari Blade agar bisa di-cache browser.
+ *
+ * Cara pakai di Blade — ganti seluruh @push('js') report dengan:
+ *
+ *   <script>
+ *     // Hanya kirim URL path logo — BUKAN base64 — agar HTML tetap ringan.
+ *     // Base64 akan di-fetch on-demand saat user klik Print, dan di-cache.
+ *     window.LOGO_URL = "{{ asset('assets/images/logo/kanindo.png') }}";
+ *   </script>
+ *   <script src="{{ asset('auth/js/report.js') }}" defer></script>
+ *
+ * PERUBAHAN UTAMA vs versi inline:
+ *  - 3 report (my, formal, buyer) TIDAK lagi auto-load saat halaman buka.
+ *    Sebagai gantinya, IntersectionObserver memuat laporan ketika
+ *    section-nya masuk viewport (user scroll ke sana).
+ *    Ini menghemat 3 request berat di load awal tanpa mengubah UX.
+ *  - Semua fungsi print tetap sama persis.
+ */
 
 (function () {
     'use strict';
@@ -1133,16 +1154,15 @@
             date: tgl,
             pages: chunkArray(buildNikePrintRows(byDate[tgl], COLS), ROWS_PER_PAGE)
         }));
-        const totalPages = datePages.reduce((s, dp) => s + dp.pages.length, 0);
 
         let pagesHTML = '';
-        let counter = 0;
         datePages.forEach(dp => {
             const hariTanggal = dp.date !== 'Tanpa Tanggal'
                 ? new Date(dp.date.split('-').reverse().join('-')).toLocaleDateString('id-ID', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })
                 : '-';
-            dp.pages.forEach(pageRows => {
-                counter++;
+            const totalSheetsForDate = dp.pages.length;
+            dp.pages.forEach((pageRows, sheetIdx) => {
+                const sheetNo = sheetIdx + 1; // ← reset per tanggal
                 const firstOrder = pageRows.length > 0 ? pageRows[0].order : null;
                 const optQc = firstOrder?.opt_qc && firstOrder.opt_qc !== '-' ? firstOrder.opt_qc : '';
                 const spvQc = firstOrder?.spv_qc && firstOrder.spv_qc !== '-' ? firstOrder.spv_qc : '';
@@ -1150,7 +1170,7 @@
 
                 pagesHTML += `<div class="print-page">` +
                     `<div class="form-header"><div class="logo-area">${LOGO_BASE64 ? `<img src="${LOGO_BASE64}" style="width:60px;height:auto;max-height:50px;object-fit:contain;" />` : '<div class="logo-box">M</div>'}</div>` +
-                    `<div class="title-area"><h4>PT. Kanindo Makmur Jaya</h4><p><strong>CARTON WEIGHT REPORT</strong></p><p style="font-size:9px;color:#555;">Nike &nbsp;·&nbsp; Lembar ${counter}/${totalPages}</p></div>` +
+                    `<div class="title-area"><h4>PT. Kanindo Makmur Jaya</h4><p><strong>CARTON WEIGHT REPORT</strong></p><p style="font-size:9px;color:#555;">Nike &nbsp;·&nbsp; Lembar ${sheetNo}/${totalSheetsForDate}</p></div>` +
                     `<div class="doc-area"><table><tr><td>No. Dokumen</td><td>&nbsp;</td></tr><tr><td>Tgl. Terbit</td><td>&nbsp;</td></tr><tr><td>Revisi</td><td>&nbsp;</td></tr><tr><td>Tgl. Efektif</td><td>&nbsp;</td></tr><tr><td>Departemen</td><td>&nbsp;</td></tr></table></div></div>` +
                     `<div class="sub-header"><div class="hari-tanggal-area">HARI &amp; TANGGAL : ${hariTanggal}<br><span style="font-size:7.5px;font-weight:400;color:#555;">Dicetak: ${printed}</span></div>` +
                     `<div class="sign-area-3"><table class="sign-tbl-3"><thead><tr><th>OPT QC TIMBANGAN</th><th>SPV QC</th><th>CHIEF FINISH GOOD</th></tr></thead><tbody><tr><td class="sign-td">${optQc}</td><td class="sign-td">${spvQc}</td><td class="sign-td">${chief}</td></tr></tbody></table></div></div>` +
@@ -1377,17 +1397,17 @@
             byDate[tgl].push(b);
         });
         const sortedDates = Object.keys(byDate).sort();
-        const totalPages = sortedDates.reduce((s, tgl) => s + chunkArray(byDate[tgl], BLOCKS_PER_PAGE).length, 0);
 
-        let pageCounter = 0;
         let pagesHTML = '';
         sortedDates.forEach(tgl => {
-            chunkArray(byDate[tgl], BLOCKS_PER_PAGE).forEach(pageBlocks => {
-                pageCounter++;
+            const pagesForDate = chunkArray(byDate[tgl], BLOCKS_PER_PAGE);
+            const totalSheetsForDate = pagesForDate.length;
+            pagesForDate.forEach((pageBlocks, sheetIdx) => {
+                const sheetNo = sheetIdx + 1; // ← reset per tanggal
                 const blocksHTML = pageBlocks.map(b => buildNonNikeBlockPrintHTML(b)).join('');
                 pagesHTML += `<div class="print-page">` +
                     `<div class="form-header"><div class="logo-area">${LOGO_BASE64 ? `<img src="${LOGO_BASE64}" style="width:60px;height:auto;max-height:50px;object-fit:contain;" />` : '<div class="logo-box">M</div>'}</div>` +
-                    `<div class="title-area"><h4>PT. Kanindo Makmur Jaya</h4><p><strong>CARTON WEIGHT REPORT</strong></p><p style="font-size:9px;color:#555;">Non-Nike &nbsp;·&nbsp; Lembar ${pageCounter}/${totalPages} &nbsp;·&nbsp; ${tgl}</p></div>` +
+                    `<div class="title-area"><h4>PT. Kanindo Makmur Jaya</h4><p><strong>CARTON WEIGHT REPORT</strong></p><p style="font-size:9px;color:#555;">Non-Nike &nbsp;·&nbsp; Lembar ${sheetNo}/${totalSheetsForDate} &nbsp;·&nbsp; ${tgl}</p></div>` +
                     `<div class="doc-area"><table><tr><td>No. Dokumen</td><td>&nbsp;</td></tr><tr><td>Tgl. Terbit</td><td>&nbsp;</td></tr><tr><td>Revisi</td><td>&nbsp;</td></tr><tr><td>Tgl. Efektif</td><td>&nbsp;</td></tr><tr><td>Departemen</td><td>&nbsp;</td></tr></table></div></div>` +
                     `<div class="page-grid">${blocksHTML}</div>` +
                     `</div>`;
