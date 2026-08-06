@@ -299,15 +299,38 @@ function initSearch() {
         })
     }
 
+    function toInputDate(d) {
+        return d.toISOString().split('T')[0]
+    }
+
+    function getDefaultDateRange() {
+        const today = new Date()
+        const start = new Date(today)
+        start.setMonth(start.getMonth() - 3)
+        const end = new Date(today)
+        end.setMonth(end.getMonth() + 6)
+        return { start: toInputDate(start), end: toInputDate(end) }
+    }
+
+    // Tombol toggle untuk munculkan/sembunyikan panel filter
+    document.getElementById('toggleSearchFilterBtn')?.addEventListener('click', () => {
+        const wrap = document.getElementById('searchFilterWrap')
+        if (!wrap) return
+        wrap.style.display = wrap.style.display === 'none' ? '' : 'none'
+    })
+
     const lastState = getSearchState()
     if (lastState) {
         document.getElementById('search').value = lastState.search || ''
         document.getElementById('start_date').value = lastState.start || ''
         document.getElementById('end_date').value = lastState.end || ''
         fetchData(lastState.page || 1)
-    }  else {
-        // Auto-load saat pertama buka tanpa state
-        fetchData(1)  // ← tambah ini
+    } else {
+        // Belum ada state tersimpan → isi default rentang tanggal (3 bln lalu – 6 bln depan)
+        const def = getDefaultDateRange()
+        document.getElementById('start_date').value = def.start
+        document.getElementById('end_date').value = def.end
+        fetchData(1)
     }
 
     renderPage = function (page) {
@@ -331,18 +354,14 @@ function initSearch() {
 
     if (resetBtn) {
         resetBtn.addEventListener('click', () => {
-            // kosongkan input
             document.getElementById('search').value = ''
-            document.getElementById('start_date').value = ''
-            document.getElementById('end_date').value = ''
+            const def = getDefaultDateRange()
+            document.getElementById('start_date').value = def.start
+            document.getElementById('end_date').value = def.end
 
-            // hapus state pencarian
             sessionStorage.removeItem(SEARCH_STATE_KEY)
-
-            // kosongkan data
             allFilteredData = []
 
-            // reset tabel
             tableBody.innerHTML = `
                 <tr>
                     <td colspan="11" class="text-muted text-center py-4">
@@ -350,9 +369,9 @@ function initSearch() {
                     </td>
                 </tr>
             `
-
-            // hapus pagination
             pagination.innerHTML = ''
+
+            fetchData(1) // ← langsung reload pakai default range
         })
     }
 }
@@ -445,24 +464,26 @@ function openModalForItem(item) {
     const modal = new bootstrap.Modal(modalElement)
 
     modalElement.addEventListener('shown.bs.modal', async () => {
-        try {
-            await fetch('/user/order/set-id', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content
-                },
-                body: JSON.stringify({ id: currentId })
-            })
-        } catch {}
+        const espId = window.APP?.espId?.trim()
+        
+        if (espId) {
+             try {
+                await fetch('/user/order/set-id', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content
+                    },
+                    body: JSON.stringify({ id: currentId })
+                })
+            } catch {}
+        }
 
         await loadOrderDefaults(item)
         await loadPreview()
         await loadKeteranganForOrdersheet()
         hitungLossWeight()
 
-        console.log('esp id : ' . $espId);
-        const espId = window.APP?.espId
         if (espId) startListening(espId)
 
         await checkAndPromptChecking(item)
@@ -506,43 +527,43 @@ async function checkAndPromptChecking(item) {
     const lineEl = document.getElementById('info_line');
     const subconEl = document.getElementById('info_subcon');
 
-    console.log("--- Mencoba Fetch ---");
-    console.log("Tipe:", tipeEl.value);
+    // console.log("--- Mencoba Fetch ---");
+    // console.log("Tipe:", tipeEl.value);
 
     const orderCode = getOrderCode(item)
     const params = new URLSearchParams({ order_code: orderCode });
 
     if (tipeEl.value === 'sewing') {
         if (!lineEl.value) {
-            console.log("Fetch batal: Line belum diisi");
+            // console.log("Fetch batal: Line belum diisi");
             return;
         }
         params.append('line', lineEl.value);
     } else if (tipeEl.value === 'subcon') {
         if (!subconEl.value) {
-            console.log("Fetch batal: Subcon belum diisi");
+            // console.log("Fetch batal: Subcon belum diisi");
             return;
         }
         params.append('subcon', subconEl.value);
     } else {
-        console.log("Fetch batal: Tipe asal belum dipilih");
+        // console.log("Fetch batal: Tipe asal belum dipilih");
         return;
     }
 
     // SEKARANG LOG INI PASTI MUNCUL JIKA DETAIL SUDAH DIPILIH
-    console.log("Fetching params:", params.toString());
+    // console.log("Fetching params:", params.toString());
     
     try {
         const res = await fetch('/user/order/checking-info?' + params);
         const json = await res.json();
         
-        console.log("JSON Response:", json); // CEK INI DI CONSOLE
+        // console.log("JSON Response:", json); // CEK INI DI CONSOLE
 
         if (!json.success) return;
 
         // Jika max_checking 0, set input ke 1 tapi jangan tampilkan modal pilihan
         if (parseInt(json.max_checking) === 0) {
-            console.log("Belum ada history. Checking ke-1 otomatis.");
+            // console.log("Belum ada history. Checking ke-1 otomatis.");
             document.getElementById('info_checking_ke').value = 1;
             return;
         }
@@ -924,6 +945,17 @@ const STABLE_DURATION = 3000
 async function loadPreview() {
     if (!currentId) return
 
+    // Cegah hit API kalau device belum aktif — pasti akan 403, tidak perlu dicoba
+    const espId = window.APP?.espId?.trim()
+    if (!espId) {
+        const statusEl = document.getElementById('previewStatus')
+        if (statusEl) {
+            statusEl.textContent = 'Device belum dipilih'
+            statusEl.className = 'text-warning fw-bold'
+        }
+        return
+    }
+
     try {
         const res = await fetch(`/user/order/preview/${currentId}`, {
             headers: {
@@ -1040,7 +1072,7 @@ async function loadPreview() {
 }
 
 async function loadProgressModal(item) {
-     console.log('=== loadProgressModal dipanggil ===')
+    //  console.log('=== loadProgressModal dipanggil ===')
 
     const checkingKe = parseInt(document.getElementById('info_checking_ke')?.value) || 1
 
@@ -1049,9 +1081,9 @@ async function loadProgressModal(item) {
         const lineEl   = document.getElementById('info_line')
         const subconEl = document.getElementById('info_subcon')
 
-        console.log('tipe:', tipeEl?.value, 'line:', lineEl?.value, 'subcon:', subconEl?.value)
+        // console.log('tipe:', tipeEl?.value, 'line:', lineEl?.value, 'subcon:', subconEl?.value)
 
-        if (!tipeEl.value) { console.log('RETURN: tipe kosong'); return }
+        // if (!tipeEl.value) { console.log('RETURN: tipe kosong'); return }
         if (tipeEl.value === 'sewing' && !lineEl.value) { console.log('RETURN: line kosong'); return }
         if (tipeEl.value === 'subcon' && !subconEl.value) { console.log('RETURN: subcon kosong'); return }
 
@@ -1086,7 +1118,7 @@ async function loadProgressModal(item) {
         // ← Update tombol segera
         updateSimpanButton()
 
-        console.log('sudah:', sudah, 'pcsPerCarton:', pcsPerCarton, 'qtyOrder:', qtyOrder, 'target:', target)
+        // console.log('sudah:', sudah, 'pcsPerCarton:', pcsPerCarton, 'qtyOrder:', qtyOrder, 'target:', target)
 
         if (!target) return
 
@@ -1682,7 +1714,8 @@ function initHardwareScanner() {
         // ── Tidak ada mismatch, lanjut isi field ────────────────
 
         // No. Carton — dari karton_ke (urutan karton ke-N)
-        setVal('no_box', d.karton_ke || '')
+        setVal('no_box', d.id_karton || '')
+        console.log("info : ", d);
 
         // KJ / Order No.
         setVal('info_kj', d.kj || '')
@@ -1729,9 +1762,9 @@ function initHardwareScanner() {
         // if (d.destination)  setVal('info_FinalDestination', d.destination)
 
         // Log info karton
-        if (d.jumlah_karton) {
-            console.info(`[Scanner Modal] Karton ke-${d.karton_ke} dari total ${d.jumlah_karton}`)
-        }
+        // if (d.jumlah_karton) {
+        //     console.info(`[Scanner Modal] Karton ke-${d.karton_ke} dari total ${d.jumlah_karton}`)
+        // }
 
         // Trigger checkAndPromptChecking setelah line/subcon terisi
         if (window.currentSelectedItem) {
@@ -1758,10 +1791,11 @@ function initHardwareScanner() {
 function initSearchScanner() {
     let searchScanBuffer = ''
     let searchScanTimer  = null
-    const SCAN_TIMEOUT   = 500
+    const SCAN_TIMEOUT   = 300  // sama seperti no_box — scanner kirim char < 300ms
 
     const indicatorEl = document.getElementById('searchScannerIndicator')
     const textEl      = document.getElementById('searchScannerText')
+    const inputEl     = document.getElementById('searchScanInput')
 
     function setSearchIndicator(state, msg) {
         if (!indicatorEl) return
@@ -1771,15 +1805,55 @@ function initSearchScanner() {
 
     setSearchIndicator('idle', 'Scan untuk cari')
 
+    let lastKeyTime = 0
+
     document.addEventListener('keydown', (e) => {
         // Hanya aktif saat modal timbangModal TIDAK terbuka
         const modal = document.getElementById('timbangModal')
         if (modal && modal.classList.contains('show')) return
 
-        const tag = document.activeElement?.tagName?.toLowerCase()
-        const isInputFocused = ['input', 'textarea', 'select'].includes(tag)
-        if (isInputFocused) return  // user sedang ketik manual, skip
+        const tag      = document.activeElement?.tagName?.toLowerCase()
+        const activeId = document.activeElement?.id
+        const isInput  = ['input', 'textarea', 'select'].includes(tag)
 
+        // Input selain searchScanInput → biarkan browser handle normal (skip)
+        if (isInput && activeId !== 'searchScanInput') return
+
+        const now     = Date.now()
+        const elapsed = now - lastKeyTime
+        lastKeyTime   = now
+
+        // ── Kasus 1: fokus di input manual ──────────────────────
+        if (activeId === 'searchScanInput') {
+            // Manusia mengetik pelan → biarkan browser handle, reset buffer scanner
+            if (e.key !== 'Enter' && elapsed > SCAN_TIMEOUT) {
+                searchScanBuffer = ''
+                clearTimeout(searchScanTimer)
+                return
+            }
+
+            // Enter → baik dari scanner (buffer) maupun manual (value input)
+            if (e.key === 'Enter') {
+                e.preventDefault()
+                const typedVal = inputEl?.value?.trim() || ''
+                const code     = searchScanBuffer.trim() || typedVal
+                searchScanBuffer = ''
+                clearTimeout(searchScanTimer)
+                if (inputEl) inputEl.value = ''
+                if (code.length >= 3) processSearchScan(code)
+                return
+            }
+
+            // Karakter cepat (scanner) saat fokus di input manual
+            if (e.key.length === 1) {
+                searchScanBuffer += e.key
+                clearTimeout(searchScanTimer)
+                searchScanTimer = setTimeout(() => { searchScanBuffer = '' }, 500)
+            }
+            return
+        }
+
+        // ── Kasus 2: tidak ada fokus di input apapun (scanner langsung) ──
         if (e.key === 'Enter') {
             e.preventDefault()
             const code = searchScanBuffer.trim()
@@ -1805,12 +1879,11 @@ function initSearchScanner() {
     function processSearchScan(qrcode) {
         setSearchIndicator('loading', `Memuat: ${qrcode}`)
 
-        // Fetch ke API FG untuk dapat KJ, style, qty
         fetch(`http://192.168.0.39/TimbanganApi/Qrcodefg.php?qrcode=${encodeURIComponent(qrcode)}`, {
             signal: AbortSignal.timeout(5000)
         })
         .then(res => res.json())
-        .then(json => {
+        .then(async json => {
             if (json.status !== 'success' || !json.data?.length) {
                 setSearchIndicator('error', `Tidak ditemukan: ${qrcode}`)
                 setTimeout(() => setSearchIndicator('idle', 'Scan untuk cari'), 2500)
@@ -1818,27 +1891,34 @@ function initSearchScanner() {
             }
 
             const d = json.data[0]
-
-            // Format: kj;style;qty — sesuai format multi-kolom yang sudah ada
             const keyword = [
                 d.kj        || '',
                 d.style     || '',
                 d.qty_order || '',
             ].join(';')
 
-            const searchInput = document.getElementById('search')
-            if (searchInput) searchInput.value = keyword
+            try {
+                // PENTING: tanpa start_date/end_date — lintas semua tanggal
+                const params = new URLSearchParams({ per_page: PAGE_SIZE, page: 1, search: keyword })
+                const res     = await fetch(`/api/ordersheet?${params}`)
+                const resJson = await res.json()
 
-            document.getElementById('searchBtn')?.click()
+                if (!resJson.success || !resJson.data?.length) {
+                    setSearchIndicator('error', `Data tidak ditemukan: ${d.kj}`)
+                    setTimeout(() => setSearchIndicator('idle', 'Scan untuk cari'), 2500)
+                    return
+                }
 
-            setSearchIndicator('success', `Cari: ${d.kj}`)
-            setTimeout(() => setSearchIndicator('idle', 'Scan untuk cari'), 2500)
+                const item = resJson.data[0]
 
-            setTimeout(() => {
-                document.getElementById('resultTable')?.scrollIntoView({
-                    behavior: 'smooth', block: 'start'
-                })
-            }, 500)
+                setSearchIndicator('success', `Ditemukan: ${d.kj}`)
+                openModalForItem(item)
+
+            } catch (err) {
+                setSearchIndicator('error', `Error: ${err.message}`)
+            }
+
+            setTimeout(() => setSearchIndicator('idle', 'Scan untuk cari'), 2000)
         })
         .catch(err => {
             setSearchIndicator('error', `Error: ${err.message}`)
@@ -2158,8 +2238,7 @@ function showRiwayatDialog(el) {
     }
 
     const currentUserId = window.APP?.userId ?? null;
-    // console.log(data.id_user);
-    // console.log(currentUserId);
+    
     const isMine = parseInt(data.id_user) === parseInt(currentUserId);
 
     const today = new Date().toISOString().split('T')[0];

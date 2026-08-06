@@ -186,7 +186,6 @@ Route::middleware(['auth', 'role:user'])->prefix('user')->group(function () {
         }
 
         $berat = Cache::get("weight_preview_{$device->esp_id}_{$currentId}", 0);
-        Log::info('berat : ' . $berat);
 
         return response()->json(['success' => true]);
     });

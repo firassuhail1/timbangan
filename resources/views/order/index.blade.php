@@ -65,10 +65,18 @@
                             <i class="fa-solid fa-arrow-rotate-left"></i> Reset
                         </button>
 
-                        <div id="searchScannerIndicator" class="scanner-indicator scanner-idle"
-                            title="Scan barcode karton untuk langsung mencari di tabel">
-                            <i class="fa-solid fa-barcode"></i>
-                            <span id="searchScannerText">Scan untuk cari</span>
+                        <button type="button" id="toggleSearchFilterBtn" class="btn btn-outline-secondary">
+                            <i class="fa-solid fa-sliders"></i> Filter Pencarian
+                        </button>
+
+                        <div class="input-group input-group-sm" style="max-width: 260px;">
+                            <input type="text" class="form-control" id="searchScanInput"
+                                placeholder="Ketik atau scan kode...">
+                            <div id="searchScannerIndicator" class="scanner-indicator scanner-idle"
+                                title="Scan barcode karton, atau ketik manual lalu Enter">
+                                <i class="fa-solid fa-barcode"></i>
+                                <span id="searchScannerText">Scan untuk cari</span>
+                            </div>
                         </div>
                     </div>
 
@@ -104,33 +112,35 @@
                     <hr>
 
                     {{-- PENCARIAN --}}
-                    <div class="row g-3 align-items-end mb-1">
-                        <div class="col-md-3 col-sm-6">
-                            <label class="form-label fw-semibold">Cari</label>
-                            <input type="text" id="search" class="form-control" placeholder="Masukkan data">
+                    <div id="searchFilterWrap" style="display:none;">
+                        <div class="row g-3 align-items-end mb-1">
+                            <div class="col-md-3 col-sm-6">
+                                <label class="form-label fw-semibold">Cari</label>
+                                <input type="text" id="search" class="form-control" placeholder="Masukkan data">
+                            </div>
+                            <div class="col-md-3 col-sm-6">
+                                <label class="form-label fw-semibold">Tanggal Mulai</label>
+                                <input type="date" id="start_date" class="form-control">
+                            </div>
+                            <div class="col-md-3 col-sm-6">
+                                <label class="form-label fw-semibold">Tanggal Akhir</label>
+                                <input type="date" id="end_date" class="form-control">
+                            </div>
+                            <div class="col-md-3 col-sm-6 d-grid">
+                                <button type="button" id="searchBtn" class="btn btn-primary">
+                                    <i class="bi bi-search me-1"></i> Cari
+                                </button>
+                            </div>
                         </div>
-                        <div class="col-md-3 col-sm-6">
-                            <label class="form-label fw-semibold">Tanggal Mulai</label>
-                            <input type="date" id="start_date" class="form-control">
-                        </div>
-                        <div class="col-md-3 col-sm-6">
-                            <label class="form-label fw-semibold">Tanggal Akhir</label>
-                            <input type="date" id="end_date" class="form-control">
-                        </div>
-                        <div class="col-md-3 col-sm-6 d-grid">
-                            <button type="button" id="searchBtn" class="btn btn-primary">
-                                <i class="bi bi-search me-1"></i> Cari
-                            </button>
-                        </div>
-                    </div>
 
-                    {{-- Hint pencarian — di luar row agar tidak ganggu alignment --}}
-                    <div class="d-flex align-items-start gap-1 mb-3">
-                        <i class="bi bi-info-circle text-muted" style="font-size: 12px; margin-top: 2px;"></i>
-                        <small class="text-muted">
-                            Pisahkan dengan titik koma untuk pencarian multi-kolom.
-                            Contoh: <code>KJ-283728;STYLE-1;700</code> (order no; no. style; qty)
-                        </small>
+                        {{-- Hint pencarian — di luar row agar tidak ganggu alignment --}}
+                        <div class="d-flex align-items-start gap-1 mb-3">
+                            <i class="bi bi-info-circle text-muted" style="font-size: 12px; margin-top: 2px;"></i>
+                            <small class="text-muted">
+                                Pisahkan dengan titik koma untuk pencarian multi-kolom.
+                                Contoh: <code>KJ-283728;STYLE-1;700</code> (order no; no. style; qty)
+                            </small>
+                        </div>
                     </div>
 
                     <!-- Loading Spinner -->

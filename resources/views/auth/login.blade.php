@@ -717,25 +717,25 @@
             // setInterval(fetchDevices, 10000);  // misal setiap 10 detik, atau hapus jika tidak perlu
         });
 
-        document.addEventListener('DOMContentLoaded', function() {
-            const selectElement = document.getElementById('esp_select');
-            const macInput = document.getElementById('mac_esp_hidden');
+        // document.addEventListener('DOMContentLoaded', function() {
+        //     const selectElement = document.getElementById('esp_select');
+        //     const macInput = document.getElementById('mac_esp_hidden');
 
-            function updateMac() {
-                // Ambil option yang sedang dipilih
-                const selectedOption = selectElement.options[selectElement.selectedIndex];
-                // Ambil data-mac dari option tersebut
-                const mac = selectedOption.getAttribute('data-mac');
-                // Masukkan ke input hidden
-                macInput.value = mac || '';
-            }
+        //     function updateMac() {
+        //         // Ambil option yang sedang dipilih
+        //         const selectedOption = selectElement.options[selectElement.selectedIndex];
+        //         // Ambil data-mac dari option tersebut
+        //         const mac = selectedOption.getAttribute('data-mac');
+        //         // Masukkan ke input hidden
+        //         macInput.value = mac || '';
+        //     }
 
-            // Jalankan fungsi saat pilihan berubah
-            selectElement.addEventListener('change', updateMac);
+        //     // Jalankan fungsi saat pilihan berubah
+        //     selectElement.addEventListener('change', updateMac);
 
-            // Jalankan sekali saat halaman pertama kali dibuka (untuk auto-select)
-            updateMac();
-        });
+        //     // Jalankan sekali saat halaman pertama kali dibuka (untuk auto-select)
+        //     updateMac();
+        // });
     </script>
 </body>
 

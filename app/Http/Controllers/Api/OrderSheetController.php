@@ -812,25 +812,25 @@ class OrderSheetController extends Controller
         try {
             // VALIDASI: Batasi range tanggal maksimal 3 bulan
 
-            if ($startDate && $endDate) {
-                $start = strtotime($startDate);
-                $end = strtotime($endDate);
-                $diffDays = ($end - $start) / 86400;
+            // if ($startDate && $endDate) {
+            //     $start = strtotime($startDate);
+            //     $end = strtotime($endDate);
+            //     $diffDays = ($end - $start) / 86400;
 
-                if ($diffDays > 90) {
-                    return response()->json([
-                        'success' => false,
-                        'message' => 'Range tanggal maksimal 3 bulan (90 hari)'
-                    ], 422);
-                }
-            }
+            //     if ($diffDays > 90) {
+            //         return response()->json([
+            //             'success' => false,
+            //             'message' => 'Range tanggal maksimal 3 bulan (90 hari)'
+            //         ], 422);
+            //     }
+            // }
 
             // Cache data mentah selama 5 menit
 
             // Semua request dengan parameter sama hanya fetch 1x ke server sewing
             $items = Cache::remember($cacheKey, now()->addMinutes(5), function () use ($queryParams) {
 
-                Log::info('Fetching dari server sewing', $queryParams);
+                // Log::info('Fetching dari server sewing', $queryParams);
 
                 // Build URL manual agar semicolon tidak di-encode
                 $baseUrl = 'http://192.168.0.20/sewing/qa/ordersheet/get_ordersheet_data_json';
@@ -841,7 +841,7 @@ class OrderSheetController extends Controller
 
                 $fullUrl = $baseUrl . '?' . $queryString;
 
-                Log::info('URL yang dipanggil: ' . $fullUrl);
+                // Log::info('URL yang dipanggil: ' . $fullUrl);
 
                 $response = Http::timeout(60)->get($fullUrl);
 
@@ -1130,12 +1130,12 @@ class OrderSheetController extends Controller
         $subcon     = $request->get('subcon');
         $checkingKe = $request->get('checking_ke', null);
 
-        Log::info('getCheckingInfo params:', [
-            'order_code'  => $orderCode,
-            'line'        => $line,
-            'subcon'      => $subcon,
-            'checking_ke' => $checkingKe,
-        ]);
+        // Log::info('getCheckingInfo params:', [
+        //     'order_code'  => $orderCode,
+        //     'line'        => $line,
+        //     'subcon'      => $subcon,
+        //     'checking_ke' => $checkingKe,
+        // ]);
 
         // Bangun base query DULU
         $baseQuery = Ordersheet::where('Order_code', $orderCode);
@@ -1179,24 +1179,24 @@ class OrderSheetController extends Controller
 
         $refOrdersheet = (clone $baseQuery)->orderByDesc('checking_ke')->first();
 
-        Log::info('ref ordersheet:', [
-            'id'          => $refOrdersheet?->id,
-            'Order_code'  => $refOrdersheet?->Order_code,
-            'Line'        => $refOrdersheet?->Line,
-            'checking_ke' => $refOrdersheet?->checking_ke,
-            'Qty_order'   => $refOrdersheet?->Qty_order,
-            'PCS'         => $refOrdersheet?->PCS,
-        ]);
+        // Log::info('ref ordersheet:', [
+        //     'id'          => $refOrdersheet?->id,
+        //     'Order_code'  => $refOrdersheet?->Order_code,
+        //     'Line'        => $refOrdersheet?->Line,
+        //     'checking_ke' => $refOrdersheet?->checking_ke,
+        //     'Qty_order'   => $refOrdersheet?->Qty_order,
+        //     'PCS'         => $refOrdersheet?->PCS,
+        // ]);
 
         // Cek timbangans langsung
         if ($refOrdersheet) {
             $allTimbang = $refOrdersheet->timbangans()->get(['id', 'pcs', 'berat']);
-            Log::info('timbangans count:', ['count' => $allTimbang->count()]);
-            Log::info('timbangans sample:', $allTimbang->take(3)->toArray());
+            // Log::info('timbangans count:', ['count' => $allTimbang->count()]);
+            // Log::info('timbangans sample:', $allTimbang->take(3)->toArray());
         }
 
-        Log::info('total cartons : ' . $totalCartons);
-        Log::info('pcs per cartons : ' . $pcsPerCarton);
+        // Log::info('total cartons : ' . $totalCartons);
+        // Log::info('pcs per cartons : ' . $pcsPerCarton);
 
         return response()->json([
             'success'        => true,
