@@ -1624,162 +1624,161 @@ function initHardwareScanner() {
                 position: 'top-end',
             })
         }
-    }
+    }    
+}
 
-    // ── Isi field dari data API FG ────────────────────────────
-    function fillFromFgApi(d) {
-        // ── VALIDASI: cocokkan data scan vs data yang dipilih di tabel ──
-        const selectedItem = window.currentSelectedItem
-        if (selectedItem) {
-            const mismatch = []
+// ── Helper setVal ────────────────────────────────────────
+function setVal(id, value) {
+    const el = document.getElementById(id)
+    if (!el) return
+    el.value = value
+    // Trigger event agar listener lain (jika ada) ikut terupdate
+    el.dispatchEvent(new Event('input',  { bubbles: true }))
+    el.dispatchEvent(new Event('change', { bubbles: true }))
+}
+// ── Isi field dari data API FG ────────────────────────────
+function fillFromFgApi(d) {
+    // ── VALIDASI: cocokkan data scan vs data yang dipilih di tabel ──
+    const selectedItem = window.currentSelectedItem
+    if (selectedItem) {
+        const mismatch = []
 
-            // Normalisasi untuk perbandingan (trim + lowercase)
-            const norm = (v) => String(v || '').trim().toLowerCase()
+        // Normalisasi untuk perbandingan (trim + lowercase)
+        const norm = (v) => String(v || '').trim().toLowerCase()
 
-            // 1. Cek KJ
-            const scanKj     = norm(d.kj)
-            const selectedKj = norm(selectedItem.KJ)
-            if (scanKj && selectedKj && scanKj !== selectedKj) {
-                mismatch.push({
-                    field:    'Order No. (KJ)',
-                    expected: selectedItem.KJ,
-                    scanned:  d.kj,
-                })
-            }
-
-            // 2. Cek Style — bandingkan dengan ProductCode karena FG kirim style code
-            const scanStyle      = norm(d.style)
-            const selectedStyle  = norm(selectedItem.ProductCode)
-            if (scanStyle && selectedStyle && scanStyle !== selectedStyle) {
-                mismatch.push({
-                    field:    'Style',
-                    expected: selectedItem.ProductCode,
-                    scanned:  d.style,
-                })
-            }
-
-            // 3. Cek Qty Order
-            const scanQty      = parseInt(d.qty_order) || 0
-            const selectedQty  = parseInt(selectedItem.Qty) || 0
-            if (scanQty && selectedQty && scanQty !== selectedQty) {
-                mismatch.push({
-                    field:    'Qty Order',
-                    expected: selectedItem.Qty,
-                    scanned:  d.qty_order,
-                })
-            }
-
-            // Ada mismatch → tampilkan warning, JANGAN isi field
-            if (mismatch.length > 0) {
-                const rows = mismatch.map(m =>
-                    `<tr>
-                        <td style="padding:4px 10px;font-weight:600;color:#555;">${m.field}</td>
-                        <td style="padding:4px 10px;color:#1a6a3e;font-weight:700;">${m.expected}</td>
-                        <td style="padding:4px 10px;color:#b71c1c;font-weight:700;">${m.scanned}</td>
-                    </tr>`
-                ).join('')
-
-                setIndicator('error', 'Data tidak cocok!')
-
-                Swal.fire({
-                    icon: 'error',
-                    title: 'Karton tidak sesuai!',
-                    html: `
-                        <p style="margin-bottom:12px;font-size:13px;color:#555;">
-                            Barcode yang Anda scan tidak cocok dengan data ordersheet yang dipilih.
-                        </p>
-                        <table style="width:100%;border-collapse:collapse;font-size:12px;text-align:left;">
-                            <thead>
-                                <tr style="background:#f5f5f5;">
-                                    <th style="padding:4px 10px;">Field</th>
-                                    <th style="padding:4px 10px;color:#1a6a3e;">Dipilih</th>
-                                    <th style="padding:4px 10px;color:#b71c1c;">Di Scan</th>
-                                </tr>
-                            </thead>
-                            <tbody>${rows}</tbody>
-                        </table>
-                        <p style="margin-top:12px;font-size:12px;color:#888;">
-                            Pastikan karton yang ditimbang sesuai dengan ordersheet yang dipilih.
-                        </p>
-                    `,
-                    confirmButtonText: 'Mengerti',
-                    confirmButtonColor: '#435ebe',
-                })
-
-                setTimeout(() => setIndicator('idle', 'Siap scan'), 3000)
-                return  // STOP — tidak isi field apapun
-            }
+        // 1. Cek KJ
+        const scanKj     = norm(d.kj)
+        const selectedKj = norm(selectedItem.KJ)
+        if (scanKj && selectedKj && scanKj !== selectedKj) {
+            mismatch.push({
+                field:    'Order No. (KJ)',
+                expected: selectedItem.KJ,
+                scanned:  d.kj,
+            })
         }
 
-        // ── Tidak ada mismatch, lanjut isi field ────────────────
-
-        // No. Carton — dari karton_ke (urutan karton ke-N)
-        setVal('no_box', d.id_karton || '')
-        console.log("info : ", d);
-
-        // KJ / Order No.
-        setVal('info_kj', d.kj || '')
-        setVal('info_order_code', d.kj || '')   // hidden field order_code
-
-        // Style code dari FG
-        const styleEl = document.getElementById('info_style')
-        if (styleEl && d.style) {
-            // Pertahankan format "ProductCode - ProductName" jika sudah ada nama produk
-            // Cek apakah sudah berisi nama produk (ada ' - ')
-            const existing = styleEl.value || ''
-            if (existing.includes(' - ')) {
-                // Ganti bagian kode saja, pertahankan nama
-                const parts = existing.split(' - ')
-                styleEl.value = d.style + ' - ' + (parts[1] || '')
-            } else {
-                styleEl.value = d.style
-            }
-            styleEl.dispatchEvent(new Event('input',  { bubbles: true }))
-            styleEl.dispatchEvent(new Event('change', { bubbles: true }))
+        // 2. Cek Style — bandingkan dengan ProductCode karena FG kirim style code
+        const scanStyle      = norm(d.style)
+        const selectedStyle  = norm(selectedItem.ProductCode)
+        if (scanStyle && selectedStyle && scanStyle !== selectedStyle) {
+            mismatch.push({
+                field:    'Style',
+                expected: selectedItem.ProductCode,
+                scanned:  d.style,
+            })
         }
 
-        // Qty Order
-        if (d.qty_order) setVal('info_qty_order', d.qty_order)
-
-        // Ctn — TIDAK diisi dari karton_ke karena karton_ke = urutan, bukan jumlah per ctn
-        // karton_ke sudah masuk ke no_box di atas
-        // Jika ingin jumlah_karton sebagai referensi, uncomment:
-        // if (d.jumlah_karton) setVal('info_ctn', d.jumlah_karton)
-
-        // Line sewing → set tipe_asal ke 'sewing' dan isi line
-        if (d.line_sewing) {
-            const tipeEl = document.getElementById('tipe_asal')
-            if (tipeEl) {
-                tipeEl.value = 'sewing'
-                toggleAsalInput('sewing')
-            }
-            setVal('info_line', d.line_sewing)
+        // 3. Cek Qty Order
+        const scanQty      = parseInt(d.qty_order) || 0
+        const selectedQty  = parseInt(selectedItem.Qty) || 0
+        if (scanQty && selectedQty && scanQty !== selectedQty) {
+            mismatch.push({
+                field:    'Qty Order',
+                expected: selectedItem.Qty,
+                scanned:  d.qty_order,
+            })
         }
 
-        // ── Field tambahan (aktifkan jika API FG menambahkan di kemudian hari) ──
-        // if (d.po_number)    setVal('info_purchaseordernumber', d.po_number)
-        // if (d.buyer)        setVal('info_buyer', d.buyer)
-        // if (d.destination)  setVal('info_FinalDestination', d.destination)
+        // Ada mismatch → tampilkan warning, JANGAN isi field
+        if (mismatch.length > 0) {
+            const rows = mismatch.map(m =>
+                `<tr>
+                    <td style="padding:4px 10px;font-weight:600;color:#555;">${m.field}</td>
+                    <td style="padding:4px 10px;color:#1a6a3e;font-weight:700;">${m.expected}</td>
+                    <td style="padding:4px 10px;color:#b71c1c;font-weight:700;">${m.scanned}</td>
+                </tr>`
+            ).join('')
 
-        // Log info karton
-        // if (d.jumlah_karton) {
-        //     console.info(`[Scanner Modal] Karton ke-${d.karton_ke} dari total ${d.jumlah_karton}`)
-        // }
+            setIndicator('error', 'Data tidak cocok!')
 
-        // Trigger checkAndPromptChecking setelah line/subcon terisi
-        if (window.currentSelectedItem) {
-            setTimeout(() => checkAndPromptChecking(window.currentSelectedItem), 200)
+            Swal.fire({
+                icon: 'error',
+                title: 'Karton tidak sesuai!',
+                html: `
+                    <p style="margin-bottom:12px;font-size:13px;color:#555;">
+                        Barcode yang Anda scan tidak cocok dengan data ordersheet yang dipilih.
+                    </p>
+                    <table style="width:100%;border-collapse:collapse;font-size:12px;text-align:left;">
+                        <thead>
+                            <tr style="background:#f5f5f5;">
+                                <th style="padding:4px 10px;">Field</th>
+                                <th style="padding:4px 10px;color:#1a6a3e;">Dipilih</th>
+                                <th style="padding:4px 10px;color:#b71c1c;">Di Scan</th>
+                            </tr>
+                        </thead>
+                        <tbody>${rows}</tbody>
+                    </table>
+                    <p style="margin-top:12px;font-size:12px;color:#888;">
+                        Pastikan karton yang ditimbang sesuai dengan ordersheet yang dipilih.
+                    </p>
+                `,
+                confirmButtonText: 'Mengerti',
+                confirmButtonColor: '#435ebe',
+            })
+
+            setTimeout(() => setIndicator('idle', 'Siap scan'), 3000)
+            return  // STOP — tidak isi field apapun
         }
     }
 
-    // ── Helper setVal ────────────────────────────────────────
-    function setVal(id, value) {
-        const el = document.getElementById(id)
-        if (!el) return
-        el.value = value
-        // Trigger event agar listener lain (jika ada) ikut terupdate
-        el.dispatchEvent(new Event('input',  { bubbles: true }))
-        el.dispatchEvent(new Event('change', { bubbles: true }))
+    // ── Tidak ada mismatch, lanjut isi field ────────────────
+
+    // No. Carton — dari karton_ke (urutan karton ke-N)
+    setVal('no_box', d.id_karton || '')
+    console.log("info : ", d);
+
+    // KJ / Order No.
+    setVal('info_kj', d.kj || '')
+    setVal('info_order_code', d.kj || '')   // hidden field order_code
+
+    // Style code dari FG
+    const styleEl = document.getElementById('info_style')
+    if (styleEl && d.style) {
+        // Pertahankan format "ProductCode - ProductName" jika sudah ada nama produk
+        // Cek apakah sudah berisi nama produk (ada ' - ')
+        const existing = styleEl.value || ''
+        if (existing.includes(' - ')) {
+            // Ganti bagian kode saja, pertahankan nama
+            const parts = existing.split(' - ')
+            styleEl.value = d.style + ' - ' + (parts[1] || '')
+        } else {
+            styleEl.value = d.style
+        }
+        styleEl.dispatchEvent(new Event('input',  { bubbles: true }))
+        styleEl.dispatchEvent(new Event('change', { bubbles: true }))
+    }
+
+    // Qty Order
+    if (d.qty_order) setVal('info_qty_order', d.qty_order)
+
+    // Ctn — TIDAK diisi dari karton_ke karena karton_ke = urutan, bukan jumlah per ctn
+    // karton_ke sudah masuk ke no_box di atas
+    // Jika ingin jumlah_karton sebagai referensi, uncomment:
+    // if (d.jumlah_karton) setVal('info_ctn', d.jumlah_karton)
+
+    // Line sewing → set tipe_asal ke 'sewing' dan isi line
+    if (d.line_sewing) {
+        const tipeEl = document.getElementById('tipe_asal')
+        if (tipeEl) {
+            tipeEl.value = 'sewing'
+            toggleAsalInput('sewing')
+        }
+        setVal('info_line', d.line_sewing)
+    }
+
+    // ── Field tambahan (aktifkan jika API FG menambahkan di kemudian hari) ──
+    // if (d.po_number)    setVal('info_purchaseordernumber', d.po_number)
+    // if (d.buyer)        setVal('info_buyer', d.buyer)
+    // if (d.destination)  setVal('info_FinalDestination', d.destination)
+
+    // Log info karton
+    // if (d.jumlah_karton) {
+    //     console.info(`[Scanner Modal] Karton ke-${d.karton_ke} dari total ${d.jumlah_karton}`)
+    // }
+
+    // Trigger checkAndPromptChecking setelah line/subcon terisi
+    if (window.currentSelectedItem) {
+        setTimeout(() => checkAndPromptChecking(window.currentSelectedItem), 200)
     }
 }
 
@@ -1898,7 +1897,6 @@ function initSearchScanner() {
             ].join(';')
 
             try {
-                // PENTING: tanpa start_date/end_date — lintas semua tanggal
                 const params = new URLSearchParams({ per_page: PAGE_SIZE, page: 1, search: keyword })
                 const res     = await fetch(`/api/ordersheet?${params}`)
                 const resJson = await res.json()
@@ -1913,6 +1911,14 @@ function initSearchScanner() {
 
                 setSearchIndicator('success', `Ditemukan: ${d.kj}`)
                 openModalForItem(item)
+
+                // ── BARU: isi field carton (no_box, line, dll) otomatis ──
+                // sama persis seperti kalau di-scan langsung di dalam modal.
+                // Tunggu modal selesai terbuka dulu supaya field-nya sudah ada di DOM.
+                document.getElementById('timbangModal')?.addEventListener('shown.bs.modal', () => {
+                    fillFromFgApi(d)
+                    playSuccessBeep()
+                }, { once: true })
 
             } catch (err) {
                 setSearchIndicator('error', `Error: ${err.message}`)
