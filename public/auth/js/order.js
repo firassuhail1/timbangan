@@ -892,10 +892,7 @@ function updateBeratUI(berat) {
     // Update hidden input jika ada (simpan dalam kg)
     if (hiddenInput) {
         hiddenInput.value = beratKg.toFixed(2);
-    }
-
-    // Hitung loss weight
-    hitungLossWeight();
+    }    
 
     // Cek kondisi berat (dalam kg)
     if (beratKg <= 0.5) {
@@ -925,6 +922,9 @@ function updateBeratUI(berat) {
     };
 
     lastStableWeight = beratKg;
+
+    // Hitung loss weight
+    hitungLossWeight();
 }
 
 // Format berat dalam kg
@@ -1229,9 +1229,9 @@ function hitungLossWeight() {
     const maxEl = document.getElementById('rasio_batas_beban_max')
     const lostEl = document.getElementById('lost_weight')
     const statusEl = document.getElementById('previewStatus')
+    const btnSimpan = document.getElementById('btnSimpanTimbang')
 
-    const current =
-        parseFloat(document.getElementById('currentWeight').textContent) || 0
+    const current = parseFloat(document.getElementById('currentWeight').textContent) || 0
     const min = parseFloat(minEl?.value) || 0
     const max = parseFloat(maxEl?.value) || 0
 
@@ -1247,12 +1247,15 @@ function hitungLossWeight() {
     if (current < min) {
         statusEl.textContent = 'Berat di bawah batas minimal!'
         statusEl.className = 'text-danger fw-bold'
+        if (btnSimpan) btnSimpan.disabled = true   // ← tambahan
     } else if (current > max) {
         statusEl.textContent = 'Berat melebihi batas maksimal!'
         statusEl.className = 'text-danger fw-bold'
+        if (btnSimpan) btnSimpan.disabled = true   // ← tambahan
     } else {
         statusEl.textContent = 'Berat dalam batas normal'
         statusEl.className = 'text-success fw-bold'
+        updateSimpanButton()   // ← biarkan logic progress karton yang tentukan
     }
 }
 
@@ -1974,20 +1977,30 @@ function initSaveButton() {
         }
 
         // ✅ Cek batas beban min & max
-        const min = parseFloat(document.getElementById('rasio_batas_beban_min')?.value) || 0
-        const max = parseFloat(document.getElementById('rasio_batas_beban_max')?.value) || 0
+        const minRaw = document.getElementById('rasio_batas_beban_min')?.value
+        const maxRaw = document.getElementById('rasio_batas_beban_max')?.value
+        const min = parseFloat(minRaw)
+        const max = parseFloat(maxRaw)
         const berat = parseFloat(latestPreview.berat)
 
-        if (min > 0 && max > 0) {
-            if (berat < min || berat > max) {
-                Swal.fire({
-                    icon: 'error',
-                    title: 'Berat Tidak Valid!',
-                    html: `Berat <b>${berat.toFixed(2)} kg</b> di luar batas.<br>
-                        Min: <b>${min.toFixed(2)} kg</b> — Max: <b>${max.toFixed(2)} kg</b>`,
-                })
-                return
-            }
+        // Kalau batas belum terisi, JANGAN lolos diam-diam — blokir simpan
+        if (isNaN(min) || isNaN(max) || min <= 0 || max <= 0) {
+            Swal.fire({
+                icon: 'warning',
+                title: 'Batas Berat Belum Lengkap',
+                html: 'Batas Min/Max belum terisi untuk order ini. Mohon isi manual atau tunggu data selesai dimuat.',
+            })
+            return
+        }
+
+        if (berat < min || berat > max) {
+            Swal.fire({
+                icon: 'error',
+                title: 'Berat Tidak Valid!',
+                html: `Berat <b>${berat.toFixed(2)} kg</b> di luar batas.<br>
+                    Min: <b>${min.toFixed(2)} kg</b> — Max: <b>${max.toFixed(2)} kg</b>`,
+            })
+            return
         }
 
         // ✅ Cek batas karton
