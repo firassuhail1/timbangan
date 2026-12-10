@@ -8,6 +8,7 @@ use App\Models\Update\Device;
 use App\Models\Update\Firmwares;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class DeviceController extends Controller
@@ -37,94 +38,94 @@ class DeviceController extends Controller
 
         $latestFirmware = Firmwares::orderBy('id', 'desc')->first();
 
-        // dd($devices);
-
         return view('admin.master.view', compact('devices', 'search', 'entries', 'latestFirmware'));
     }
 
+    /**
+     * Identitas device = esp_id (prefix, misal "Timbangan 09").
+     * MAC adalah pembeda hardware.
+     *
+     *  - esp_id sama, MAC beda  → hardware pengganti: MAC lama diganti MAC baru
+     *                             (user_id, status, wifi, histori OTA tetap terbawa)
+     *  - esp_id beda, MAC sama  → hardware yang sama dipakai ulang dengan prefix baru:
+     *                             record lama dihapus, user_id diwariskan
+     */
     public function heartbeat(Request $request)
     {
         $request->merge([
             'device_type' => $request->device_type ?: 'timbangan'
         ]);
-        
-        // Log::info('masuk ke validate');
+
         $request->validate([
-            'esp_id'      => 'required|string',
-            'mac_esp'     => 'required|string',
-            'device_type' => 'required|string',
-            'user_id'     => 'nullable|integer',
-            'name'        => 'nullable|string',
-            'wifi_ssid'   => 'nullable|string',
-            'wifi_password'   => 'nullable|string',
+            'esp_id'        => 'required|string',
+            'mac_esp'       => 'required|string',
+            'device_type'   => 'required|string',
+            'user_id'       => 'nullable|integer',
+            'name'          => 'nullable|string',
+            'wifi_ssid'     => 'nullable|string',
+            'wifi_password' => 'nullable|string',
         ]);
 
-        // Log::info('selesai');
-        // Ambil atau buat device baru berdasarkan ESP ID
-        // $device = Device::firstOrNew(
-        //     ['esp_id' => $request->esp_id],
-        //     [
-        //         'device_type' => $request->device_type,
-        //         'name'        => $request->name,
-        //         'mac_esp'        => $request->mac_esp
-        //     ]
-        // );
+        // Log::info("heartbeat : {$request->esp_id} mac={$request->mac_esp} gw={$request->ip()}");
 
-        // Ambil atau buat device baru berdasarkan ESP ID
+        // Ambil atau buat device berdasarkan esp_id (prefix)
         $device = Device::firstOrNew(
             ['esp_id' => $request->esp_id],
             [
                 'device_type' => $request->device_type,
                 'name'        => $request->name,
-                'mac_esp'     => $request->mac_esp
+                'mac_esp'     => $request->mac_esp,
             ]
         );
 
-        // Cek apakah MAC ini sudah dipakai device LAIN
-        $macConflict = Device::where('mac_esp', $request->mac_esp)
+        // ── Kasus 1: esp_id sama, MAC berbeda → hardware diganti ─────────
+        if ($device->exists && $device->mac_esp && $device->mac_esp !== $request->mac_esp) {
+            Log::warning(
+                "Hardware '{$device->esp_id}' diganti: MAC {$device->mac_esp} → {$request->mac_esp}"
+            );
+        }
+
+        // ── Kasus 2: esp_id lain memakai MAC yang sama → lawas ───────────
+        // (belum dihapus, dihapus nanti di dalam transaksi)
+        $macConflicts = Device::where('mac_esp', $request->mac_esp)
             ->where('esp_id', '!=', $request->esp_id)
-            ->first();
+            ->get();
 
-        if ($macConflict) {
-            // MAC konflik — hapus device lama yang duplikat
-            // (terjadi saat development ganti esp_id tapi hardware sama)
-            $macConflict->delete();
-            Log::warning('Device duplikat MAC dihapus: ' . $macConflict->esp_id);
+        // Warisi user dari record lawas jika device ini belum punya user
+        if (!$device->user_id) {
+            $inherit = $macConflicts->firstWhere(fn($o) => !empty($o->user_id));
+            if ($inherit) {
+                $device->user_id = $inherit->user_id;
+            }
         }
 
-        // --- LOGIKA UPDATE DATA BARU ---
-        $device->mac_esp = $request->mac_esp;
-        $device->device_type = $request->device_type; // Update tipe jika ada perubahan config
-        
-        Log::info('current firmware version : ' . $request->version);
-        // Simpan versi firmware yang dikirim dari alat
+        // ── Update data ──────────────────────────────────────────────────
+        $device->mac_esp     = $request->mac_esp;   // MAC baru menggantikan MAC lama
+        $device->device_type = $request->device_type;
+
         if ($request->filled('version')) {
-            $device->current_firmware_version = $request->version; // ← SIMPAN KE SINI
+            $device->current_firmware_version = $request->version;
         }
 
-        // Update informasi umum
-        // $device->mac_esp = $request->mac_esp;  // ← selalu update mac_esp
         $device->ip_address     = $request->ip();
         $device->last_seen_at   = now();
         $device->last_online_at = now();
 
+        // ── Tentukan user & status ───────────────────────────────────────
         $incomingUserId = $request->user_id;
         $currentUserId  = $device->user_id;
 
         if ($currentUserId) {
-
-            // Jika heartbeat membawa user_id berbeda → tolak
+            // Heartbeat membawa user_id berbeda → tolak
+            // (belum ada yang dihapus/disimpan di titik ini)
             if ($incomingUserId && $incomingUserId != $currentUserId) {
                 return response()->json([
                     'status'  => 'forbidden',
                     'message' => 'Device sedang digunakan oleh pengguna lain.',
-                    'device'  => $device
                 ], 403);
             }
-
-            // Tetapkan status
             $device->status = 'in_use';
-        } elseif (!$currentUserId && $incomingUserId) {
+        } elseif ($incomingUserId) {
             $device->user_id = $incomingUserId;
             $device->status  = 'in_use';
         } else {
@@ -136,14 +137,16 @@ class DeviceController extends Controller
             $device->wifi_password = $request->wifi_password;
         }
 
-        $device->save();
+        // ── Hapus lawas (MAC duplikat) + simpan, atomik ──────────────────
+        DB::transaction(function () use ($macConflicts, $device) {
+            foreach ($macConflicts as $old) {
+                Log::warning("Device duplikat MAC dihapus: {$old->esp_id} ({$old->mac_esp})");
+                $old->delete();
+            }
+            $device->save();
+        });
 
         return response()->json(['status' => 'ok']);
-        // return response()->json([
-        //     'status'  => 'ok',
-        //     'device'  => $device,
-        //     'message' => 'Device heartbeat updated.'
-        // ]);
     }
 
     public function handleOtaStatus($espId, $payload)
@@ -162,7 +165,7 @@ class DeviceController extends Controller
 
         if ($data['status'] === 'success') {
             $update->update([
-                'status' => 'success',
+                'status'       => 'success',
                 'installed_at' => now(),
             ]);
 
@@ -171,7 +174,7 @@ class DeviceController extends Controller
             ]);
         } else {
             $update->update([
-                'status' => 'failed',
+                'status'        => 'failed',
                 'error_message' => $data['error'] ?? null
             ]);
         }

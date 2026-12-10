@@ -69,7 +69,7 @@ class DeviceLoginController extends Controller
                 return $device;
             });
 
-        return response()->json($devices->map(function ($device) use ($user) {
+        $list = $devices->map(function ($device) use ($user) {
             $label = $device->name ?: $device->esp_id;
 
             if ($device->status === 'in_use' && $device->user) {
@@ -83,6 +83,9 @@ class DeviceLoginController extends Controller
                 'is_mine'  => $device->user_id === $user->id,
                 'user'    => $device->user ? ['username' => $device->user->username] : null,
             ];
-        }));
+        });
+
+        return response()->json($list)
+            ->header('X-Requires-Device', $user->role === 'admin' ? '0' : '1');
     }
 }

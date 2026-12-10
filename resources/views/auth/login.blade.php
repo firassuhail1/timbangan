@@ -241,38 +241,6 @@
             box-shadow: 0 0 0 4px rgba(102, 126, 234, 0.2);
         }
 
-        /* Dropdown select */
-        select.input-field {
-            width: 100%;
-            padding: 1rem 1rem 1rem 3rem;
-            background: rgba(255, 255, 255, 0.1);
-            border: 1px solid rgba(255, 255, 255, 0.1);
-            border-radius: 12px;
-            color: #fff;
-            /* teks input */
-            font-size: 1rem;
-            transition: all 0.3s ease;
-            -webkit-appearance: none;
-            -moz-appearance: none;
-            appearance: none;
-        }
-
-        /* Teks option */
-        select.input-field option {
-            color: #000;
-            /* hitam agar terlihat di dropdown */
-            background-color: #fff;
-            /* putih background dropdown */
-        }
-
-        /* Focus */
-        select.input-field:focus {
-            outline: none;
-            background: rgba(255, 255, 255, 0.15);
-            border-color: #667eea;
-            box-shadow: 0 0 0 4px rgba(102, 126, 234, 0.2);
-        }
-
         .form-icon {
             position: absolute;
             left: 1rem;
@@ -443,25 +411,254 @@
             opacity: 0.7;
             font-size: 1rem;
             pointer-events: none;
-            /* biar tidak ganggu klik select */
+            /* biar tidak ganggu klik */
             transition: transform 0.3s ease;
         }
 
-        select:focus+.select-arrow {
+        /* ===== Dropdown timbangan (custom) ===== */
+        .dd-trigger {
+            display: flex;
+            align-items: center;
+            width: 100%;
+            text-align: left;
+            cursor: pointer;
+            font-family: inherit;
+            padding-right: 3rem;
+        }
+
+        .dd-trigger .dd-label {
+            flex: 1;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .dd-trigger .dd-label.placeholder {
+            opacity: .55;
+        }
+
+        .dd.open .dd-trigger {
+            background: rgba(255, 255, 255, 0.15);
+            border-color: #667eea;
+            box-shadow: 0 0 0 4px rgba(102, 126, 234, 0.2);
+        }
+
+        .dd.open .select-arrow {
             transform: translateY(-50%) rotate(180deg);
         }
 
-        /* Hilangkan panah default browser */
-        #esp_id {
-            -webkit-appearance: none;
-            -moz-appearance: none;
-            appearance: none;
-            padding-right: 3rem !important;
-            /* beri ruang untuk panah custom */
+        .dd-panel {
+            display: none;
+            position: fixed;
+            z-index: 9999;
+            background: rgba(22, 22, 44, 0.98);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 14px;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.55);
+            overflow: hidden;
         }
 
-        select::-ms-expand {
+        .dd-panel.show {
+            display: flex;
+            flex-direction: column;
+            animation: ddIn .15s ease-out;
+        }
+
+        @keyframes ddIn {
+            from {
+                opacity: 0;
+                transform: translateY(-6px);
+            }
+
+            to {
+                opacity: 1;
+                transform: none;
+            }
+        }
+
+        .dd-search {
+            display: block;
+            flex-shrink: 0;
+            padding: 10px 10px 6px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .dd-search input {
+            width: 100%;
+            padding: .6rem .9rem;
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 10px;
+            color: #fff;
+            font: inherit;
+            font-size: .9rem;
+        }
+
+        .dd-search input:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .dd-list {
+            list-style: none;
+            margin: 0;
+            padding: 6px;
+            flex: 1;
+            min-height: 0;
+            /* tinggi maksimal dihitung lewat JS sesuai sisa layar */
+            overflow-y: auto;
+            overscroll-behavior: contain;
+            scrollbar-width: thin;
+            scrollbar-color: rgba(255, 255, 255, .25) transparent;
+        }
+
+        .dd-list::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .dd-list::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, .25);
+            border-radius: 6px;
+        }
+
+        .dd-item {
+            display: flex;
+            align-items: center;
+            gap: .75rem;
+            padding: .65rem .75rem;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: background .15s;
+        }
+
+        .dd-item:hover {
+            background: rgba(255, 255, 255, 0.08);
+        }
+
+        .dd-item.selected {
+            background: rgba(102, 126, 234, 0.22);
+        }
+
+        .dd-item.disabled {
+            opacity: .45;
+            cursor: not-allowed;
+        }
+
+        .dd-item.disabled:hover {
+            background: transparent;
+        }
+
+        .dd-dot {
+            width: 9px;
+            height: 9px;
+            border-radius: 50%;
+            flex-shrink: 0;
+            background: #64748b;
+        }
+
+        .dd-dot.online {
+            background: #34d399;
+            box-shadow: 0 0 8px rgba(52, 211, 153, .7);
+        }
+
+        .dd-dot.in_use {
+            background: #fbbf24;
+        }
+
+        .dd-dot.offline {
+            background: #f87171;
+        }
+
+        .dd-name {
+            flex: 1;
+            min-width: 0;
+            font-weight: 600;
+            font-size: .95rem;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .dd-name small {
+            display: block;
+            font-weight: 400;
+            opacity: .6;
+            font-size: .75rem;
+        }
+
+        .dd-badge {
+            font-size: .68rem;
+            font-weight: 700;
+            padding: 3px 9px;
+            border-radius: 999px;
+            flex-shrink: 0;
+        }
+
+        .dd-badge.online {
+            background: rgba(52, 211, 153, .15);
+            color: #34d399;
+        }
+
+        .dd-badge.mine {
+            background: rgba(102, 126, 234, .25);
+            color: #a8b4ff;
+        }
+
+        .dd-badge.in_use {
+            background: rgba(251, 191, 36, .15);
+            color: #fbbf24;
+        }
+
+        .dd-badge.offline {
+            background: rgba(248, 113, 113, .15);
+            color: #f87171;
+        }
+
+        .dd-empty {
+            padding: 1rem;
+            text-align: center;
+            opacity: .6;
+            font-size: .9rem;
+        }
+        /* ===== Pesan error ===== */
+        .text-danger {
+            color: #f87171;
+            display: block;
+            margin: -.5rem 0 1rem;
+            font-size: .85rem;
+        }
+
+        .alert-error {
+            background: rgba(248, 113, 113, .15);
+            color: #fca5a5;
+            border: 1px solid rgba(248, 113, 113, .4);
+            padding: .8rem 1rem;
+            border-radius: 12px;
+            margin-bottom: 1rem;
+            font-size: .9rem;
+        }
+        .login-button:disabled {
+            opacity: .45;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+
+        .login-button:disabled:hover {
+            transform: none;
+            box-shadow: none;
+        }
+
+        .login-hint {
             display: none;
+            text-align: center;
+            margin-top: .75rem;
+            font-size: .85rem;
+            color: #fbbf24;
+        }
+
+        .login-hint.show {
+            display: block;
         }
     </style>
 </head>
@@ -513,6 +710,10 @@
                 <form action="{{ route('login.store') }}" method="POST">
                     @csrf
 
+                    @if (session('error'))
+                        <div class="alert-error">{{ session('error') }}</div>
+                    @endif
+
                     <div class="form-group">
                         <label for="username">Username</label>
                         <div class="input-with-icon">
@@ -541,38 +742,44 @@
                         @enderror
                     </div>
 
+                    @php
+                        $selectedEsp = $autoSelectedEspId ?? null;
+
+                        // Data awal device untuk dropdown (sama dengan logika lama:
+                        // device "in_use" milik orang lain tidak bisa dipilih)
+                        $devicesInit = collect($availableDevices)
+                            ->map(function ($d) use ($selectedEsp) {
+                                return [
+                                    'esp_id' => $d->esp_id,
+                                    'name' => $d->name ?: $d->esp_id,
+                                    'status' => $d->status,
+                                    'is_mine' => $d->esp_id === $selectedEsp,
+                                ];
+                            })
+                            ->values();
+                    @endphp
+
                     <div class="form-group">
-                        <label for="esp_id">Pilih Timbangan (ESP)</label>
-                        <div class="input-with-icon">
-                            <select name="esp_id" id="esp_id" class="input-field">
-                                <option value="">Pilih timbangan... </option>
-                                @php
-                                    $selectedEsp = $autoSelectedEspId ?? null;
-                                @endphp
+                        <label>Pilih Timbangan (ESP)</label>
+                        <div class="input-with-icon dd" id="espDropdown">
+                            <input type="hidden" name="esp_id" id="esp_id"
+                                value="{{ old('esp_id', $selectedEsp ?? '') }}">
 
-                                @foreach ($availableDevices as $device)
-                                    @php
-                                        $label = $device->name ?: $device->esp_id; // ← pakai ?: bukan ??
-
-                                        if ($device->status === 'in_use' && $device->user) {
-                                            $label .= ' (' . $device->user->username . ')';
-                                        }
-
-                                        $disabled =
-                                            $device->status === 'in_use' && $device->esp_id !== $autoSelectedEspId;
-                                    @endphp
-
-                                    <option value="{{ $device->esp_id }}" data-mac="{{ $device->mac_esp }}"
-                                        {{ ($selectedEsp ?? null) === $device->esp_id ? 'selected' : '' }}
-                                        {{ $disabled ? 'disabled' : '' }}>
-                                        {{ $label }}
-                                    </option>
-                                @endforeach
-                            </select>
+                            <button type="button" class="input-field dd-trigger" id="ddTrigger"
+                                aria-haspopup="listbox" aria-expanded="false">
+                                <span class="dd-label placeholder" id="ddLabel">Pilih timbangan...</span>
+                            </button>
 
                             <i class="fa-solid fa-scale-balanced form-icon"></i>
-                            <!-- Panah dropdown custom -->
                             <i class="fa-solid fa-chevron-down select-arrow"></i>
+
+                            <div class="dd-panel" id="ddPanel">
+                                <div class="dd-search" id="ddSearchWrap">
+                                    <input type="text" id="ddSearch" placeholder="Cari timbangan..."
+                                        autocomplete="off">
+                                </div>
+                                <ul class="dd-list" id="ddList" role="listbox"></ul>
+                            </div>
                         </div>
                         @error('esp_id')
                             <small class="text-danger">{{ $message }}</small>
@@ -590,7 +797,9 @@
                         </div> --}}
                     </div>
 
-                    <button type="submit" class="login-button">Sign In</button>
+                    <button type="submit" class="login-button" id="loginBtn"
+                        {{ old('esp_id', $selectedEsp ?? '') ? '' : 'disabled' }}>Sign In</button>
+                    <div class="login-hint" id="loginHint">Pilih timbangan terlebih dahulu.</div>
 
                     {{-- <div class="signup-link">
                         Don't have an account? <a href="#">Create account</a>
@@ -643,23 +852,188 @@
         }
 
         document.addEventListener('DOMContentLoaded', () => {
-            const selectEl = document.getElementById('esp_id');
-            const formEl = selectEl.closest('form');
-            const usernameInput = document.getElementById('username');
+            const root       = document.getElementById('espDropdown');
+            const trigger    = document.getElementById('ddTrigger');
+            const labelEl    = document.getElementById('ddLabel');
+            const panel      = document.getElementById('ddPanel');
+            const listEl     = document.getElementById('ddList');
+            const searchWrap = document.getElementById('ddSearchWrap');
+            const searchEl   = document.getElementById('ddSearch');
+            const hiddenEl   = document.getElementById('esp_id');
+            const usernameEl = document.getElementById('username');
+            const loginBtn   = document.getElementById('loginBtn');
+            const loginHint  = document.getElementById('loginHint');
+            const formEl     = root.closest('form');
+            let requiresDevice = true; // admin tidak wajib pilih timbangan (lihat catatan admin)
 
-            let isSubmitting = false;
+            const RESERVE_BOTTOM = 80; // sisakan ruang untuk taskbar / bar mengambang
+            const MARGIN = 12;
 
-            formEl.addEventListener('submit', () => {
-                isSubmitting = true;
-            });
+            // Pindahkan panel ke <body> supaya tidak terpotong container (overflow / backdrop-filter)
+            document.body.appendChild(panel);
 
-            async function fetchDevices() {
-                const username = usernameInput.value.trim();
-                if (!username) {
-                    // // Kosongkan dropdown jika username kosong
-                    // selectEl.innerHTML = `<option value="">Pilih timbangan...</option>`;
+            // Data awal dari server
+            let devices = @json($devicesInit);
+
+            // Hasil fetch yang ditahan selama dropdown sedang terbuka
+            let pendingRefresh = null;
+
+            const isOpen = () => root.classList.contains('open');
+            const viewH = () => (window.visualViewport ? window.visualViewport.height : window.innerHeight);
+            const isDisabled = (d) => d.status === 'in_use' && !d.is_mine;
+            const statusText = (d) =>
+                d.status === 'in_use' ? (d.is_mine ? 'Dipakai Anda' : 'Sedang dipakai') :
+                d.status === 'online' ? 'Online' : 'Offline';
+            const badgeClass = (d) =>
+                d.status === 'in_use' ? (d.is_mine ? 'mine' : 'in_use') : d.status;
+
+            function updateLabel() {
+                const sel = devices.find(d => d.esp_id === hiddenEl.value);
+                labelEl.textContent = sel ? sel.name : 'Pilih timbangan...';
+                labelEl.classList.toggle('placeholder', !sel);
+
+                const blocked = requiresDevice && !hiddenEl.value;
+                loginBtn.disabled = blocked;
+                loginHint.classList.toggle('show', blocked && usernameEl.value.trim() !== '');
+            }
+
+            function render() {
+                const q = searchEl.value.trim().toLowerCase();
+                const rows = devices.filter(d =>
+                    !q || d.name.toLowerCase().includes(q) || d.esp_id.toLowerCase().includes(q));
+
+                listEl.innerHTML = '';
+
+                if (!rows.length) {
+                    const li = document.createElement('li');
+                    li.className = 'dd-empty';
+                    li.textContent = devices.length ? 'Tidak ditemukan' : 'Belum ada timbangan';
+                    listEl.appendChild(li);
                     return;
                 }
+
+                rows.forEach(d => {
+                    const li = document.createElement('li');
+                    li.className = 'dd-item' +
+                        (d.esp_id === hiddenEl.value ? ' selected' : '') +
+                        (isDisabled(d) ? ' disabled' : '');
+                    li.setAttribute('role', 'option');
+
+                    const dot = document.createElement('span');
+                    dot.className = 'dd-dot ' + d.status;
+
+                    const name = document.createElement('span');
+                    name.className = 'dd-name';
+                    name.textContent = d.name;
+                    if (d.name !== d.esp_id) {
+                        const sm = document.createElement('small');
+                        sm.textContent = d.esp_id;
+                        name.appendChild(sm);
+                    }
+
+                    const badge = document.createElement('span');
+                    badge.className = 'dd-badge ' + badgeClass(d);
+                    badge.textContent = statusText(d);
+
+                    li.append(dot, name, badge);
+
+                    if (!isDisabled(d)) {
+                        li.addEventListener('click', () => {
+                            hiddenEl.value = d.esp_id;
+                            updateLabel();
+                            close();
+                        });
+                    }
+                    listEl.appendChild(li);
+                });
+            }
+
+            function position() {
+                const r = trigger.getBoundingClientRect();
+                const H = viewH();
+                const spaceBelow = H - r.bottom - RESERVE_BOTTOM;
+                const spaceAbove = r.top - MARGIN;
+                const searchH = searchWrap.offsetHeight || 52;
+                const openUp = spaceBelow < 240 && spaceAbove > spaceBelow;
+                const avail = (openUp ? spaceAbove : spaceBelow) - 8;
+
+                panel.style.left = r.left + 'px';
+                panel.style.width = r.width + 'px';
+                if (openUp) {
+                    panel.style.top = 'auto';
+                    panel.style.bottom = (window.innerHeight - r.top + 8) + 'px';
+                } else {
+                    panel.style.bottom = 'auto';
+                    panel.style.top = (r.bottom + 8) + 'px';
+                }
+                listEl.style.maxHeight = Math.max(120, Math.min(avail - searchH, 330)) + 'px';
+            }
+
+            function open() {
+                root.classList.add('open');
+                trigger.setAttribute('aria-expanded', 'true');
+                searchEl.value = '';
+                render();
+                panel.classList.add('show');
+                position();
+
+                // Di HP jangan autofokus, supaya keyboard tidak menutupi daftar
+                if (!window.matchMedia('(pointer: coarse)').matches) {
+                    searchEl.focus({ preventScroll: true });
+                }
+                const sel = listEl.querySelector('.selected');
+                if (sel) sel.scrollIntoView({ block: 'nearest' });
+            }
+
+            function close() {
+                root.classList.remove('open');
+                panel.classList.remove('show');
+                trigger.setAttribute('aria-expanded', 'false');
+                if (pendingRefresh) {
+                    applyDevices(pendingRefresh);
+                    pendingRefresh = null;
+                }
+            }
+
+            trigger.addEventListener('click', () => (isOpen() ? close() : open()));
+            searchEl.addEventListener('input', render);
+            searchEl.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    const first = listEl.querySelector('.dd-item:not(.disabled)');
+                    if (first) first.click();
+                }
+            });
+            document.addEventListener('click', (e) => {
+                if (!root.contains(e.target) && !panel.contains(e.target)) close();
+            });
+            window.addEventListener('resize', () => { if (isOpen()) position(); });
+            window.addEventListener('scroll', () => { if (isOpen()) position(); }, true);
+            if (window.visualViewport) {
+                window.visualViewport.addEventListener('resize', () => { if (isOpen()) position(); });
+            }
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') close();
+            });
+
+            function applyDevices(list) {
+                devices = list;
+
+                // Pertahankan pilihan user. Kalau belum ada / sudah tidak valid,
+                // pakai device milik user sendiri (sama seperti logika lama)
+                const stillValid = devices.some(d => d.esp_id === hiddenEl.value && !isDisabled(d));
+                if (!stillValid) {
+                    const mine = devices.find(d => d.is_mine);
+                    hiddenEl.value = mine ? mine.esp_id : '';
+                }
+
+                updateLabel();
+                if (isOpen()) render();
+            }
+
+            async function fetchDevices() {
+                const username = usernameEl.value.trim();
+                if (!username) return;
 
                 try {
                     const res = await fetch(`/devices/list?username=${encodeURIComponent(username)}`);
@@ -668,75 +1042,56 @@
                         return;
                     }
 
-                    const devices = await res.json();
+                    requiresDevice = res.headers.get('X-Requires-Device') !== '0';
+                    updateLabel();
 
-                    // Simpan nilai yang sebelumnya dipilih (penting untuk redirect back)
-                    const currentSelected = selectEl.value || '{{ old('esp_id') }}' || '';
+                    const data = await res.json();
+                    const list = data.map(d => ({
+                        esp_id: d.esp_id,
+                        name: d.name || d.esp_id,
+                        status: d.status,
+                        is_mine: !!d.is_mine,
+                    }));
 
-                    selectEl.innerHTML = `<option value="">Pilih timbangan...</option>`;
-
-                    devices.forEach(d => {
-                        const opt = document.createElement('option');
-                        opt.value = d.esp_id;
-
-                        // Label + username jika in_use
-                        let label = d.name || d.esp_id;
-                        if (d.status === 'in_use' && !d.is_mine) {
-                            label = label;
-                            opt.disabled = true;
-                        } else if (d.status === 'in_use' && d.is_mine) {
-                            label = label;
-                        }
-
-                        opt.textContent = label;
-
-                        if (d.esp_id === currentSelected || d.is_mine) {
-                            opt.selected = true;
-                        }
-
-                        selectEl.appendChild(opt);
-                    });
-
-                    // Jika tidak ada yang cocok dengan old value, tapi ada old value → beri peringatan
-                    if (currentSelected && !selectEl.querySelector(`option[value="${currentSelected}"]`)) {
-                        console.warn('Device terpilih sebelumnya tidak ada di list terbaru');
+                    // Jangan ganggu user yang sedang memilih → tunda sampai dropdown ditutup
+                    if (isOpen()) {
+                        pendingRefresh = list;
+                    } else {
+                        applyDevices(list);
                     }
                 } catch (err) {
                     console.error('Error fetch devices:', err);
                 }
             }
 
-            // 1. Jalankan sekali saat halaman load (penting untuk redirect back / old input)
+            // 1. Tampilkan data awal dari server, lalu sinkronkan dengan API
+            updateLabel();
             fetchDevices();
             setInterval(fetchDevices, 10000);
 
             // 2. Jalankan lagi saat username blur (user ganti username)
-            usernameInput.addEventListener('blur', fetchDevices);
+            usernameEl.addEventListener('blur', fetchDevices);
+            usernameEl.addEventListener('change', fetchDevices);
 
-            // 3. Optional: polling jika ingin real-time (tapi jangan terlalu sering)
-            // setInterval(fetchDevices, 10000);  // misal setiap 10 detik, atau hapus jika tidak perlu
+            // Username berubah: anggap wajib pilih timbangan dulu (default aman),
+            // lalu cek ke server setelah user berhenti mengetik
+            let usernameTimer;
+            usernameEl.addEventListener('input', () => {
+                requiresDevice = true;
+                updateLabel();
+                clearTimeout(usernameTimer);
+                usernameTimer = setTimeout(fetchDevices, 400);
+            });
+
+            formEl.addEventListener('submit', (e) => {
+                if (requiresDevice && !hiddenEl.value) {
+                    e.preventDefault();
+                    updateLabel();
+                }
+            });
         });
-
-        // document.addEventListener('DOMContentLoaded', function() {
-        //     const selectElement = document.getElementById('esp_select');
-        //     const macInput = document.getElementById('mac_esp_hidden');
-
-        //     function updateMac() {
-        //         // Ambil option yang sedang dipilih
-        //         const selectedOption = selectElement.options[selectElement.selectedIndex];
-        //         // Ambil data-mac dari option tersebut
-        //         const mac = selectedOption.getAttribute('data-mac');
-        //         // Masukkan ke input hidden
-        //         macInput.value = mac || '';
-        //     }
-
-        //     // Jalankan fungsi saat pilihan berubah
-        //     selectElement.addEventListener('change', updateMac);
-
-        //     // Jalankan sekali saat halaman pertama kali dibuka (untuk auto-select)
-        //     updateMac();
-        // });
     </script>
 </body>
 
 </html>
+</document_content>

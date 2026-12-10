@@ -112,7 +112,7 @@
                                     ->first();
 
                                 if ($device) {
-                                    if (preg_match('/Timbangan-([OP])\d+/', $device->esp_id, $matches)) {
+                                    if (preg_match('/Timbangan-([OP])\d+/', preg_replace('/^Timbangan-0/', 'Timbangan-O', $device->esp_id), $matches)) {
                                         $deviceType = $matches[1];
                                     }
                                 }

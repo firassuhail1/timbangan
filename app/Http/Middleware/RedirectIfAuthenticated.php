@@ -26,7 +26,7 @@ class RedirectIfAuthenticated
                     ->where('status', 'in_use')
                     ->first();
 
-                if ($device && preg_match('/Timbangan-([OP])\d+/', $device->esp_id, $m)) {
+                if ($device && preg_match('/Timbangan-([OP])\d+/', preg_replace('/^Timbangan-0/', 'Timbangan-O', $device->esp_id), $m)) {
                     return $m[1] === 'O'
                         ? redirect()->route('order.view')
                         : redirect()->route('package.view');

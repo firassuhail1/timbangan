@@ -406,35 +406,52 @@ function initManualMode() {
     })
 }
 
+// function applyManualWeight(berat) {
+//     const weightEl = document.getElementById('currentWeight')
+//     const statusEl = document.getElementById('previewStatus')
+
+//     weightEl.textContent = berat.toFixed(2)
+
+//     if (berat < 0.05) {
+//         statusEl.textContent = 'Timbangan kosong'
+//         statusEl.className = 'text-muted'
+//         document.getElementById('btnSimpanTimbang').disabled = true
+//         return
+//     }
+
+//     if (berat < 0.5) {
+//         statusEl.textContent = 'Ada beban kecil...'
+//         statusEl.className = 'text-warning fw-bold'
+//         document.getElementById('btnSimpanTimbang').disabled = true
+//         return
+//     }
+
+//     statusEl.textContent = 'STABIL (Manual)'
+//     statusEl.className = 'text-success fw-bold'
+
+//     latestPreview = {
+//         berat: berat.toFixed(2)
+//     }
+
+//     document.getElementById('btnSimpanTimbang').disabled = false
+//     updateSimpanButton()
+//     hitungLossWeight()
+// }
+
 function applyManualWeight(berat) {
     const weightEl = document.getElementById('currentWeight')
     const statusEl = document.getElementById('previewStatus')
-
     weightEl.textContent = berat.toFixed(2)
 
-    if (berat < 0.05) {
-        statusEl.textContent = 'Timbangan kosong'
-        statusEl.className = 'text-muted'
-        document.getElementById('btnSimpanTimbang').disabled = true
-        return
-    }
-
     if (berat < 0.5) {
-        statusEl.textContent = 'Ada beban kecil...'
+        statusEl.textContent = berat < 0.05 ? 'Timbangan kosong' : 'Ada beban kecil...'
         statusEl.className = 'text-warning fw-bold'
-        document.getElementById('btnSimpanTimbang').disabled = true
+        latestPreview = null
+        updateSimpanButton()
         return
     }
 
-    statusEl.textContent = 'STABIL (Manual)'
-    statusEl.className = 'text-success fw-bold'
-
-    latestPreview = {
-        berat: berat.toFixed(2)
-    }
-
-    document.getElementById('btnSimpanTimbang').disabled = false
-    updateSimpanButton()
+    latestPreview = { berat: berat.toFixed(2) }
     hitungLossWeight()
 }
 
@@ -626,7 +643,6 @@ function initTimbangModal() {
 function fillModalFields(item) {
     const fields = {
         info_buyer: 'Buyer',
-        // info_order_code: 'id',
         info_kj: 'KJ',
         info_purchaseordernumber: 'PurchaseOrderNumber',
         info_style: 'ProductName',
@@ -636,12 +652,11 @@ function fillModalFields(item) {
         info_FinalDestination: 'FinalDestination',
     }
 
-    // Jangan pakai fields mapping untuk order_code
-    // Handle manual:
+    // Order code (hidden field)
     const orderCodeEl = document.getElementById('info_order_code')
     if (orderCodeEl) orderCodeEl.value = getOrderCode(item)
-        
-    // Field yang SELALU di-overwrite dari API (identitas order)
+
+    // Field identitas order: selalu ditimpa dari API
     Object.keys(fields).forEach((id) => {
         const el = document.getElementById(id)
         if (!el) return
@@ -662,15 +677,13 @@ function fillModalFields(item) {
             : productCode || productName || ''
     }
 
-    // ✅ Field manual — HANYA isi jika masih kosong (tidak timpa input user)
-    // ✅ Field manual — HANYA isi jika masih kosong (tidak timpa input user)
+    // Field manual: hanya diisi jika masih kosong
     const manualFields = {
-        info_pcs:          '',
-        info_carton_weight:'',
-        info_pcs_weight:   '',
-        info_ctn:          '1',
+        info_pcs: '',
+        info_carton_weight: '',
+        info_pcs_weight: '',
+        info_ctn: '1',
     }
-
     Object.keys(manualFields).forEach((id) => {
         const el = document.getElementById(id)
         if (!el) return
@@ -679,43 +692,38 @@ function fillModalFields(item) {
         }
     })
 
-    // ✅ Pertahankan tipe asal, line, dan subcon jika sudah diisi
-    const tipeEl    = document.getElementById('tipe_asal')
-    const hiddenEl  = document.getElementById('hidden_tipe_asal')
-    const lineEl    = document.getElementById('info_line')
-    const subconEl  = document.getElementById('info_subcon')
-
-    if (!tipeEl.value || tipeEl.value === '') {
-        // Belum dipilih → biarkan kosong, jangan timpa
-    } else {
-        // Sudah ada pilihan → pertahankan, jalankan toggle agar row tampil benar
+    // Pertahankan tipe asal jika sudah dipilih
+    const tipeEl = document.getElementById('tipe_asal')
+    if (tipeEl && tipeEl.value) {
         toggleAsalInput(tipeEl.value)
     }
 
-    // Rasio tetap dari item API jika ada, kalau tidak jangan timpa
+    // Batas min/max: isi dari item hanya jika kosong atau 0
     const minEl = document.getElementById('rasio_batas_beban_min')
     const maxEl = document.getElementById('rasio_batas_beban_max')
-    if (minEl && (!minEl.value || minEl.value.trim() === '')) {
-        minEl.value = item.rasio_min ?? ''
+    const kosong = (el) => !el || !(parseFloat(el.value) > 0)
+
+    if (minEl && kosong(minEl) && parseFloat(item.rasio_min) > 0) {
+        minEl.value = item.rasio_min
     }
-    if (maxEl && (!maxEl.value || maxEl.value.trim() === '')) {
-        maxEl.value = item.rasio_max ?? ''
+    if (maxEl && kosong(maxEl) && parseFloat(item.rasio_max) > 0) {
+        maxEl.value = item.rasio_max
     }
 
-    document.getElementById('lost_weight').value = ''
+    const lostEl = document.getElementById('lost_weight')
+    if (lostEl) lostEl.value = ''
 
-     // ✅ TAMBAHKAN DI SINI — paling bawah sebelum tutup fungsi
+    // Nike: no_box opsional
     const buyer = (item.Buyer || '').toUpperCase()
     const isNike = buyer.includes('NIKE')
 
     const requiredMark = document.getElementById('no_box_required_mark')
     const optionalMark = document.getElementById('no_box_optional_mark')
-    const noBoxInput   = document.getElementById('no_box')
+    const noBoxInput = document.getElementById('no_box')
 
-    
     if (requiredMark) requiredMark.style.display = isNike ? 'none' : ''
     if (optionalMark) optionalMark.style.display = isNike ? '' : 'none'
-    if (noBoxInput)   noBoxInput.placeholder = isNike ? 'Opsional untuk Nike' : 'A001'
+    if (noBoxInput) noBoxInput.placeholder = isNike ? 'Opsional untuk Nike' : 'A001'
 
     const ketEl = document.getElementById('info_keterangan')
     if (ketEl) ketEl.value = ''
@@ -763,14 +771,21 @@ async function loadOrderDefaults(item) {
         }
 
         // Batas min & max
+        // const minEl = document.getElementById('rasio_batas_beban_min')
+        // const maxEl = document.getElementById('rasio_batas_beban_max')
+        // if (minEl && (!minEl.value || minEl.value.trim() === '') && json.rasio_min != null) {
+        //     minEl.value = json.rasio_min
+        // }
+        // if (maxEl && (!maxEl.value || maxEl.value.trim() === '') && json.rasio_max != null) {
+        //     maxEl.value = json.rasio_max
+        // }
+
         const minEl = document.getElementById('rasio_batas_beban_min')
         const maxEl = document.getElementById('rasio_batas_beban_max')
-        if (minEl && (!minEl.value || minEl.value.trim() === '') && json.rasio_min != null) {
-            minEl.value = json.rasio_min
-        }
-        if (maxEl && (!maxEl.value || maxEl.value.trim() === '') && json.rasio_max != null) {
-            maxEl.value = json.rasio_max
-        }
+        const kosong = (el) => !el || !(parseFloat(el.value) > 0)
+
+        if (kosong(minEl) && parseFloat(json.rasio_min) > 0) minEl.value = json.rasio_min
+        if (kosong(maxEl) && parseFloat(json.rasio_max) > 0) maxEl.value = json.rasio_max
 
         hitungLossWeight()
 
@@ -855,7 +870,8 @@ function startListening(espId) {
                 });
 
             if (typeof updateBeratUI === 'function') {
-                updateBeratUI(data.berat);
+                // updateBeratUI(data.berat);
+                updateBeratUI(berat);
 
                 
             } else {
@@ -866,65 +882,96 @@ function startListening(espId) {
         });
 }
 
-function updateBeratUI(berat) {
-    // Ambil elemen DOM
-    const display = document.getElementById('currentWeight');
-    const hiddenInput = document.getElementById('hidden_weight'); // sesuaikan dengan ID input hidden Anda
-    const statusText = document.getElementById('previewStatus');
-    const btnSimpan = document.getElementById('btnSimpanTimbang');
+// function updateBeratUI(berat) {
+//     // Ambil elemen DOM
+//     const display = document.getElementById('currentWeight');
+//     const hiddenInput = document.getElementById('hidden_weight'); // sesuaikan dengan ID input hidden Anda
+//     const statusText = document.getElementById('previewStatus');
+//     const btnSimpan = document.getElementById('btnSimpanTimbang');
 
-    // Validasi elemen ada
-    if (!display || !statusText || !btnSimpan) {
-        console.error('Element tidak ditemukan:', { display, statusText, btnSimpan });
-        return;
-    }
+//     // Validasi elemen ada
+//     if (!display || !statusText || !btnSimpan) {
+//         console.error('Element tidak ditemukan:', { display, statusText, btnSimpan });
+//         return;
+//     }
 
-    // Konversi dari gram ke kilogram jika perlu
-    // Asumsi: jika berat > 100, kemungkinan dalam gram, perlu dibagi 1000
-    let beratKg = berat;
-    if (berat > 100) {
-        beratKg = berat / 1000; // konversi gram ke kg
-    }
+//     // Konversi dari gram ke kilogram jika perlu
+//     // Asumsi: jika berat > 100, kemungkinan dalam gram, perlu dibagi 1000
+//     let beratKg = berat;
+//     if (berat > 100) {
+//         beratKg = berat / 1000; // konversi gram ke kg
+//     }
 
-    // Update display dalam KG
-    display.textContent = beratKg.toFixed(2) + ' kg';
+//     // Update display dalam KG
+//     display.textContent = beratKg.toFixed(2) + ' kg';
     
-    // Update hidden input jika ada (simpan dalam kg)
-    if (hiddenInput) {
-        hiddenInput.value = beratKg.toFixed(2);
-    }    
+//     // Update hidden input jika ada (simpan dalam kg)
+//     if (hiddenInput) {
+//         hiddenInput.value = beratKg.toFixed(2);
+//     }    
 
-    // Cek kondisi berat (dalam kg)
+//     // Cek kondisi berat (dalam kg)
+//     if (beratKg <= 0.5) {
+//         statusText.textContent = 'Timbangan Kosong';
+//         statusText.className = 'badge bg-warning text-dark fw-bold px-3 py-2';
+//         btnSimpan.disabled = true;
+//         hasPlayedStableBeepForThisItem = false;
+//         lastStableWeight = null;
+//         return;
+//     }
+
+//     // Data masuk = langsung stabil
+//     statusText.textContent = 'Stabil';
+//     statusText.className = 'badge bg-success fw-bold px-3 py-2';
+//     btnSimpan.disabled = false
+//     updateSimpanButton()
+
+//     // Play beep hanya sekali per item
+//     if (!hasPlayedStableBeepForThisItem) {
+//         playStableBeep();
+//         hasPlayedStableBeepForThisItem = true;
+//     }
+
+//     // Update latest preview untuk tombol simpan (dalam kg)
+//     latestPreview = {
+//         berat: beratKg.toFixed(2)
+//     };
+
+//     lastStableWeight = beratKg;
+
+//     // Hitung loss weight
+//     hitungLossWeight();
+// }
+
+function updateBeratUI(raw) {
+    const display    = document.getElementById('currentWeight')
+    const statusText = document.getElementById('previewStatus')
+    if (!display || !statusText) return
+
+    let berat = parseFloat(String(raw).replace(',', '.')) || 0
+    const beratKg = berat > 100 ? berat / 1000 : berat
+
+    display.textContent = beratKg.toFixed(2) + ' kg'
+
     if (beratKg <= 0.5) {
-        statusText.textContent = 'Timbangan Kosong';
-        statusText.className = 'badge bg-warning text-dark fw-bold px-3 py-2';
-        btnSimpan.disabled = true;
-        hasPlayedStableBeepForThisItem = false;
-        lastStableWeight = null;
-        return;
+        statusText.textContent = 'Timbangan Kosong'
+        statusText.className = 'badge bg-warning text-dark fw-bold px-3 py-2'
+        hasPlayedStableBeepForThisItem = false
+        lastStableWeight = null
+        latestPreview = null
+        updateSimpanButton()
+        return
     }
 
-    // Data masuk = langsung stabil
-    statusText.textContent = 'Stabil';
-    statusText.className = 'badge bg-success fw-bold px-3 py-2';
-    btnSimpan.disabled = false
-    updateSimpanButton()
+    latestPreview = { berat: beratKg.toFixed(2) }
+    lastStableWeight = beratKg
 
-    // Play beep hanya sekali per item
     if (!hasPlayedStableBeepForThisItem) {
-        playStableBeep();
-        hasPlayedStableBeepForThisItem = true;
+        playStableBeep()
+        hasPlayedStableBeepForThisItem = true
     }
 
-    // Update latest preview untuk tombol simpan (dalam kg)
-    latestPreview = {
-        berat: beratKg.toFixed(2)
-    };
-
-    lastStableWeight = beratKg;
-
-    // Hitung loss weight
-    hitungLossWeight();
+    hitungLossWeight()   // atur status + tombol
 }
 
 // Format berat dalam kg
@@ -1224,39 +1271,82 @@ function playSuccessBeep() {
     beep(784, 0.25, 240) // G5 (lebih panjang biar endingnya manis)
 }
 
+function getBatas() {
+    const n = (v) => parseFloat(String(v ?? '').replace(',', '.')) || 0
+    return {
+        min: n(document.getElementById('rasio_batas_beban_min')?.value),
+        max: n(document.getElementById('rasio_batas_beban_max')?.value),
+    }
+}
+
+// function hitungLossWeight() {
+//     const minEl = document.getElementById('rasio_batas_beban_min')
+//     const maxEl = document.getElementById('rasio_batas_beban_max')
+//     const lostEl = document.getElementById('lost_weight')
+//     const statusEl = document.getElementById('previewStatus')
+//     const btnSimpan = document.getElementById('btnSimpanTimbang')
+
+//     const current = parseFloat(document.getElementById('currentWeight').textContent) || 0
+//     const min = parseFloat(minEl?.value) || 0
+//     const max = parseFloat(maxEl?.value) || 0
+
+//     if (!min || !max || current === 0) {
+//         lostEl.value = ''
+//         return
+//     }
+
+//     const loss = (max - current).toFixed(2)
+//     const ratio = ((current - min) / (max - min)).toFixed(3)
+//     lostEl.value = `${loss} kg (${ratio})`
+
+//     if (current < min) {
+//         statusEl.textContent = 'Berat di bawah batas minimal!'
+//         statusEl.className = 'text-danger fw-bold'
+//         if (btnSimpan) btnSimpan.disabled = true   // ← tambahan
+//     } else if (current > max) {
+//         statusEl.textContent = 'Berat melebihi batas maksimal!'
+//         statusEl.className = 'text-danger fw-bold'
+//         if (btnSimpan) btnSimpan.disabled = true   // ← tambahan
+//     } else {
+//         statusEl.textContent = 'Berat dalam batas normal'
+//         statusEl.className = 'text-success fw-bold'
+//         updateSimpanButton()   // ← biarkan logic progress karton yang tentukan
+//     }
+// }
+
 function hitungLossWeight() {
-    const minEl = document.getElementById('rasio_batas_beban_min')
-    const maxEl = document.getElementById('rasio_batas_beban_max')
-    const lostEl = document.getElementById('lost_weight')
+    const lostEl   = document.getElementById('lost_weight')
     const statusEl = document.getElementById('previewStatus')
-    const btnSimpan = document.getElementById('btnSimpanTimbang')
+    const berat    = parseFloat(latestPreview?.berat) || 0
+    const { min, max } = getBatas()
 
-    const current = parseFloat(document.getElementById('currentWeight').textContent) || 0
-    const min = parseFloat(minEl?.value) || 0
-    const max = parseFloat(maxEl?.value) || 0
-
-    if (!min || !max || current === 0) {
-        lostEl.value = ''
+    if (berat <= 0) {
+        if (lostEl) lostEl.value = ''
+        updateSimpanButton()
         return
     }
 
-    const loss = (max - current).toFixed(2)
-    const ratio = ((current - min) / (max - min)).toFixed(3)
-    lostEl.value = `${loss} kg (${ratio})`
+    if (min > 0 && max > 0 && max > min) {
+        lostEl.value = `${(max - berat).toFixed(2)} kg (${((berat - min) / (max - min)).toFixed(3)})`
+    } else {
+        lostEl.value = ''
+    }
 
-    if (current < min) {
+    if (min <= 0 || max <= 0) {
+        statusEl.textContent = 'Batas min/max belum terisi!'
+        statusEl.className = 'text-danger fw-bold'
+    } else if (berat < min) {
         statusEl.textContent = 'Berat di bawah batas minimal!'
         statusEl.className = 'text-danger fw-bold'
-        if (btnSimpan) btnSimpan.disabled = true   // ← tambahan
-    } else if (current > max) {
+    } else if (berat > max) {
         statusEl.textContent = 'Berat melebihi batas maksimal!'
         statusEl.className = 'text-danger fw-bold'
-        if (btnSimpan) btnSimpan.disabled = true   // ← tambahan
     } else {
         statusEl.textContent = 'Berat dalam batas normal'
         statusEl.className = 'text-success fw-bold'
-        updateSimpanButton()   // ← biarkan logic progress karton yang tentukan
     }
+
+    updateSimpanButton()
 }
 
 function initLossWeightCalculation() {
@@ -1939,10 +2029,12 @@ function initSearchScanner() {
 function initSaveButton() {
     const btnSimpan = document.getElementById('btnSimpanTimbang')
     if (!btnSimpan) return
- 
+
     btnSimpan.addEventListener('click', async () => {
-        // ← GUARD PERTAMA: cek karton penuh
-        const activeOrderCode  = getOrderCode(window.currentSelectedItem)
+        if (btnSimpan.dataset.busy === '1') return   // abaikan klik berikutnya selama proses simpan
+
+        // Guard: karton penuh
+        const activeOrderCode  = getOrderCode(window.currentSelectedItem || {})
         const activeCheckingKe = parseInt(document.getElementById('info_checking_ke')?.value) || 1
 
         if (
@@ -1957,15 +2049,15 @@ function initSaveButton() {
                 html: `Sudah <b>${currentProgress.sudah}/${currentProgress.target} karton</b>.<br>Tidak bisa menambah timbangan lagi.`,
                 confirmButtonColor: '#435ebe',
             })
-            return  // ← STOP, tidak lanjut ke simpan
+            return
         }
-        
+
         if (!latestPreview || parseFloat(latestPreview.berat) < 0.05) {
             Swal.fire('Peringatan', 'Berat terlalu kecil atau belum terdeteksi!', 'warning')
             return
         }
 
-        // ✅ Cek apakah Nike — jika bukan Nike, no_box wajib diisi
+        // Non-Nike: no_box wajib
         const buyer = document.getElementById('info_buyer')?.value?.trim().toUpperCase() || ''
         const isNike = buyer.includes('NIKE')
         const noBox = document.getElementById('no_box')?.value?.trim()
@@ -1976,19 +2068,15 @@ function initSaveButton() {
             return
         }
 
-        // ✅ Cek batas beban min & max
-        const minRaw = document.getElementById('rasio_batas_beban_min')?.value
-        const maxRaw = document.getElementById('rasio_batas_beban_max')?.value
-        const min = parseFloat(minRaw)
-        const max = parseFloat(maxRaw)
+        // Batas min & max
+        const { min, max } = getBatas()
         const berat = parseFloat(latestPreview.berat)
 
-        // Kalau batas belum terisi, JANGAN lolos diam-diam — blokir simpan
-        if (isNaN(min) || isNaN(max) || min <= 0 || max <= 0) {
+        if (min <= 0 || max <= 0 || min > max) {
             Swal.fire({
                 icon: 'warning',
                 title: 'Batas Berat Belum Lengkap',
-                html: 'Batas Min/Max belum terisi untuk order ini. Mohon isi manual atau tunggu data selesai dimuat.',
+                html: 'Batas Min/Max belum terisi atau tidak valid untuk order ini. Mohon isi manual atau tunggu data selesai dimuat.',
             })
             return
         }
@@ -2003,21 +2091,15 @@ function initSaveButton() {
             return
         }
 
-        // ✅ Cek batas karton
-        const progressEl = document.getElementById('modal-progress-bar')
-        if (progressEl) {
-            const sudahText = progressEl.querySelector('span:last-child')?.textContent || ''
-            // Ambil dari data yang sudah ada di loadProgressModal
-        }
- 
         const form     = document.getElementById('formOrdersheet')
         const formData = new FormData(form)
         formData.set('berat', latestPreview.berat)
         formData.set('id', currentId)
- 
+
+        btnSimpan.dataset.busy = '1'
         btnSimpan.disabled  = true
         btnSimpan.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Menyimpan...'
- 
+
         try {
             const res = await fetch('/user/order/simpan', {
                 method: 'POST',
@@ -2028,13 +2110,30 @@ function initSaveButton() {
                 },
                 credentials: 'include'
             })
- 
+
             const isJson = res.headers.get('content-type')?.includes('application/json')
             const json   = isJson ? await res.json() : null
- 
+
+            if (json?.duplicate) {
+                Swal.fire({
+                    icon: 'warning',
+                    title: 'Nomor Sudah Ada',
+                    html: json.message,
+                    confirmButtonColor: '#435ebe',
+                })
+                // Bila klik pertama sebenarnya sukses, bersihkan form agar tidak diulang
+                document.getElementById('no_box').value = ''
+                resetPreviewUI()
+                reloadReport()
+                if (window.currentSelectedItem) {
+                    await loadProgressModal(window.currentSelectedItem)
+                }
+                return
+            }
+
             if (res.ok && json?.success) {
                 playSuccessBeep()
- 
+
                 Swal.fire({
                     icon: 'success',
                     title: 'Berhasil!',
@@ -2042,41 +2141,24 @@ function initSaveButton() {
                     timer: 1200,
                     showConfirmButton: false
                 })
- 
-                // ✅ Reset HANYA field per-carton
-                // Field info ordersheet (Buyer, Style, dll) TETAP terisi
+
+                // Reset hanya field per-carton
                 document.getElementById('no_box').value       = ''
                 document.getElementById('lost_weight').value  = ''
-                document.getElementById('manualWeight').value = '' 
- 
-                // Reset field Ctn (nomor carton) — user isi lagi untuk carton berikutnya
-                // const ctnEl = document.getElementById('info_ctn')
-                // if (ctnEl) ctnEl.value = ''
- 
-                // Reset timbangan display
+                document.getElementById('manualWeight').value = ''
+
                 resetPreviewUI()
- 
-                // ✅ Modal TIDAK ditutup — user langsung isi no_box carton berikutnya
+
                 setTimeout(() => {
                     document.getElementById('no_box')?.focus()
                 }, 400)
- 
-                // ✅ Row di tabel pencarian TIDAK dihapus
-                // Tidak ada addWeighedId(), tidak ada filter allFilteredData
- 
-                // Reload laporan di bawah (tanpa reload halaman)
+
                 reloadReport()
 
-                // ← Update progress dan tombol
+                // Update progress (sekali saja)
                 if (window.currentSelectedItem) {
                     await loadProgressModal(window.currentSelectedItem)
-                    // loadProgressModal sudah panggil updateSimpanButton di dalamnya
                 }
-                
-                if (window.currentSelectedItem) {
-                    await loadProgressModal(window.currentSelectedItem);
-                }
- 
             } else {
                 if (res.status === 422 && json?.errors) {
                     const errorMessages = Object.values(json.errors).flat().join('<br>')
@@ -2087,8 +2169,9 @@ function initSaveButton() {
         } catch (err) {
             Swal.fire('Error', err.message, 'error')
         } finally {
-            btnSimpan.disabled  = false
-            btnSimpan.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Simpan'
+            btnSimpan.dataset.busy = '0'
+            btnSimpan.dataset.state = ''   // paksa updateSimpanButton menggambar ulang teks tombol
+            updateSimpanButton()
         }
     })
 }
@@ -2097,32 +2180,42 @@ function updateSimpanButton() {
     const btn = document.getElementById('btnSimpanTimbang')
     if (!btn) return
 
-    const activeOrderCode  = getOrderCode(window.currentSelectedItem)
+    const activeOrderCode  = getOrderCode(window.currentSelectedItem || {})
     const activeCheckingKe = parseInt(document.getElementById('info_checking_ke')?.value) || 1
 
-    const isProgressMatch = 
+    const isFull =
         currentProgress.order_code  === activeOrderCode &&
-        currentProgress.checking_ke === activeCheckingKe
-
-    const isFull = 
-        isProgressMatch &&
+        currentProgress.checking_ke === activeCheckingKe &&
         currentProgress.target > 0 &&
         currentProgress.sudah >= currentProgress.target
 
-    if (isFull) {
+    const berat = parseFloat(latestPreview?.berat) || 0
+    const { min, max } = getBatas()
+    const batasOk    = min > 0 && max > 0 && max > min
+    const dalamBatas = batasOk && berat >= min && berat <= max
+
+    // Selama proses simpan berjalan, tombol harus tetap terkunci
+    if (btn.dataset.busy === '1') {
         btn.disabled = true
-        btn.innerHTML = '<i class="fa-solid fa-ban"></i> Karton Penuh'
-        btn.classList.remove('btn-success')
-        btn.classList.add('btn-secondary')
-        btn.title = `Sudah ${currentProgress.sudah}/${currentProgress.target} karton — tidak bisa tambah lagi`
-    } else {
-        // Kembalikan ke state normal — tapi tetap disabled kalau belum ada berat
-        btn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Simpan'
-        btn.classList.remove('btn-secondary')
-        btn.classList.add('btn-success')
-        btn.title = ''
-        // Biarkan logic berat yang tentukan disabled/enabled
-        // Jangan paksa enabled di sini
+        return
+    }
+
+    btn.disabled = isFull || berat < 0.5 || !dalamBatas
+
+    const state = isFull ? 'full' : 'ok'
+    if (btn.dataset.state !== state) {
+        btn.dataset.state = state
+        if (isFull) {
+            btn.innerHTML = '<i class="fa-solid fa-ban"></i> Karton Penuh'
+            btn.classList.remove('btn-success')
+            btn.classList.add('btn-secondary')
+            btn.title = `Sudah ${currentProgress.sudah}/${currentProgress.target} karton`
+        } else {
+            btn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Simpan'
+            btn.classList.remove('btn-secondary')
+            btn.classList.add('btn-success')
+            btn.title = ''
+        }
     }
 }
 
@@ -2304,6 +2397,10 @@ function showRiwayatDialog(el) {
                     <tr>
                         <td style="color:#888;">Waktu Timbang</td>
                         <td>${data.waktu_timbang}</td>
+                    </tr>
+                    <tr>
+                        <td style="color:#888;">Operator</td>
+                        <td><strong>${data.operator || '-'}</strong></td>
                     </tr>
                     <tr>
                         <td style="color:#888;">Status</td>

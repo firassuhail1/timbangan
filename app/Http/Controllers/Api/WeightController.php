@@ -197,8 +197,8 @@ class WeightController extends Controller
 
     public function simpan(Request $request)
     {
-        Log::info('--- Memulai Validasi Data Timbang ---');
-        Log::info('Data yang diterima: ', $request->all());
+        // Log::info('--- Memulai Validasi Data Timbang ---');
+        // Log::info('Data yang diterima: ', $request->all());
 
         $messages = [
             'Order_code.required'            => 'Kode Order belum diisi.',
@@ -248,6 +248,44 @@ class WeightController extends Controller
             ], 400);
         }
 
+        $min   = (float) $request->rasio_batas_beban_min;
+        $max   = (float) $request->rasio_batas_beban_max;
+        $berat = (float) $request->berat;
+
+        if ($min <= 0 || $max <= 0 || $min > $max) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Batas min/max tidak valid.',
+            ], 422);
+        }
+
+        if ($berat < $min || $berat > $max) {
+            return response()->json([
+                'success' => false,
+                'message' => "Berat {$berat} kg di luar batas ({$min} - {$max} kg).",
+            ], 422);
+        }
+
+        $noBox = trim((string) $request->no_box);
+        $noBox = $noBox !== '' ? $noBox : null;
+
+        // Lock hanya jika ada nomor box (Nike tanpa nomor dilewati)
+        $lock = null;
+        if ($noBox) {
+            $lockKey = 'simpan_box_' . md5(
+                $request->Order_code . '|' . (int) $request->input('checking_ke', 1) . '|' . $noBox
+            );
+            $lock = Cache::lock($lockKey, 10);
+
+            if (!$lock->get()) {
+                return response()->json([
+                    'success'   => false,
+                    'duplicate' => true,
+                    'message'   => "Carton {$noBox} sedang diproses. Mohon tunggu sebentar.",
+                ], 409);
+            }
+        }
+
         DB::beginTransaction();
         try {
             // Tentukan checking_ke
@@ -281,6 +319,23 @@ class WeightController extends Controller
             //     'ordersheet_id'  => $ordersheet?->id,
             //     'ordersheet_line' => $ordersheet?->Line,
             // ]);
+
+            // Cek nomor box dobel pada ordersheet yang sama
+            if ($ordersheet && $noBox) {
+                $sudahAda = Timbangan_riwayat::where('id_ordersheet', $ordersheet->id)
+                    ->where('no_box', $noBox)
+                    ->first(['id', 'berat', 'waktu_timbang']);
+
+                if ($sudahAda) {
+                    DB::rollBack();
+                    $jam = \Carbon\Carbon::parse($sudahAda->waktu_timbang)->format('H:i:s');
+                    return response()->json([
+                        'success'   => false,
+                        'duplicate' => true,
+                        'message'   => "Carton {$noBox} sudah ada ({$sudahAda->berat} kg, jam {$jam}). Tidak disimpan ulang.",
+                    ], 409);
+                }
+            }
 
             $dataUpdate = [
                 'id_user'           => Auth::id(),
@@ -335,7 +390,7 @@ class WeightController extends Controller
                 'id_device'             => $device->id,
                 'id_ordersheet'         => $ordersheet->id,
                 'berat'                 => $berat,
-                'no_box'                => $request->no_box ?: null,
+                'no_box'                => $noBox,
                 'pcs'                   => intval($request->PCS) ?: 0, // ← simpan PCS saat itu
                 'rasio_batas_beban_min' => $request->rasio_batas_beban_min,
                 'rasio_batas_beban_max' => $request->rasio_batas_beban_max,
@@ -391,6 +446,8 @@ class WeightController extends Controller
                 'success' => false,
                 'message' => 'Gagal menyimpan data: ' . $e->getMessage()
             ], 500);
+        } finally {
+            optional($lock)->release();
         }
     }
 

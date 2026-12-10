@@ -8,8 +8,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\Log;
-
-// use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
 class LoginController extends Controller
 {
@@ -18,171 +17,12 @@ class LoginController extends Controller
         return view('auth.password.lupa-password');
     }
 
-    // public function index()
-    // {   
-    //     $autoSelectedEspId = null;
-    //     $lastUsername = Cookie::get('username');
-
-    //     if ($lastUsername) {
-    //         $user = User::where('username', $lastUsername)->first();
-    //         if ($user) {
-    //             $device = Device::where('user_id', $user->id)
-    //                 ->where('status', 'in_use')
-    //                 ->first();
-
-    //             if ($device) {
-    //                 $autoSelectedEspId = $device->esp_id;
-    //             }
-    //         }
-    //     }
-
-    //     $availableDevices = Device::where(function ($q) {
-    //         // 1. Tampilkan yang memang kosong & online
-    //         $q->whereNull('user_id')
-    //             ->where('status', 'online');
-    //     })
-    //         ->orWhere(function ($q) use ($autoSelectedEspId) {
-    //             // 2. Tampilkan yang nyangkut di USER INI (agar auto-select jalan)
-    //             if ($autoSelectedEspId) {
-    //                 $q->where('esp_id', $autoSelectedEspId)
-    //                     ->where('status', 'in_use');
-    //             }
-    //         })
-    //         ->orWhere(function ($q) {
-    //             // 3. Tampilkan yang nyangkut di USER LAIN tapi sudah lewat 5 menit (TIMEOUT)
-    //             $q->where('status', 'in_use')
-    //                 ->whereNotNull('user_id')
-    //                 ->where('last_seen_at', '<', now()->subMinutes(5));
-    //         })
-    //         ->orderBy('esp_id') // Biasanya lebih enak urut ID timbangan
-    //         ->get();
-
-    //     Log::info('available devices : ' . $availableDevices);
-
-    //     return view('auth.login', compact(
-    //         'availableDevices',
-    //         'autoSelectedEspId'
-    //     ));
-    // }
-
-    // public function store(Request $request)
-    // {
-    //     Log::info('Proses Login Dimulai', $request->only('username', 'esp_id'));
-
-    //     // =========================
-    //     // 1. VALIDASI
-    //     // =========================
-    //     $request->validate([
-    //         'username' => 'required|string',
-    //         'password' => 'required|string',
-    //         'esp_id'   => 'required|string|exists:devices,esp_id',
-    //     ]);
-
-    //     // =========================
-    //     // 2. AUTH USER
-    //     // =========================
-    //     if (!Auth::attempt(
-    //         $request->only('username', 'password'),
-    //         $request->boolean('remember')
-    //     )) {
-    //         return back()->withErrors([
-    //             'password' => 'Username atau password salah!',
-    //         ])->withInput();
-    //     }
-
-    //     $user = Auth::user();
-
-    //     // =========================
-    //     // 3. KHUSUS ADMIN
-    //     // =========================
-    //     if ($user->role === 'admin') {
-    //         $request->session()->regenerate();
-    //         return redirect()->route('admin.view');
-    //     }
-
-    //     // =========================
-    //     // 4. PENCARIAN & RESET DEVICE
-    //     // =========================
-
-    //     // Cari device berdasarkan esp_id yang dipilih di form
-    //     $device = Device::where('esp_id', $request->esp_id)->first();
-
-    //     if ($device) {
-    //         // Cek apakah device sedang "nyangkut" di user lain tapi sudah tidak aktif > 5 menit
-    //         if (
-    //             $device->status === 'in_use' &&
-    //             $device->last_seen_at &&
-    //             $device->last_seen_at->lt(now()->subMinutes(5))
-    //         ) {
-    //             Log::info("Resetting device {$device->esp_id} karena timeout 5 menit.");
-    //             $device->update([
-    //                 'user_id' => null,
-    //                 'status'  => 'online',
-    //             ]);
-    //             $device->refresh();
-    //         }
-
-    //         // Cek validasi kepemilikan setelah potensi reset di atas
-    //         if ($device->user_id !== null && $device->user_id !== $user->id) {
-    //             Auth::logout();
-    //             return back()->withErrors([
-    //                 'esp_id' => 'Timbangan ini sedang digunakan oleh user lain.',
-    //             ])->withInput();
-    //         }
-    //     } else {
-    //         Auth::logout();
-    //         return back()->withErrors([
-    //             'esp_id' => 'Timbangan tidak ditemukan di database.',
-    //         ])->withInput();
-    //     }
-
-    //     // =========================
-    //     // 5. KUNCI DEVICE UNTUK USER INI
-    //     // =========================
-    //     $device->update([
-    //         'user_id'              => $user->id,
-    //         'status'               => 'in_use',
-    //         'api_key'              => bin2hex(random_bytes(32)),
-    //         'api_key_generated_at' => now(),
-    //         'last_online_at'       => now(),
-    //         'last_seen_at'         => now(),
-    //     ]);
-
-    //     // =========================
-    //     // 6. SETUP SESSION
-    //     // =========================
-    //     session([
-    //         'selected_device' => $device->id,
-    //         'selected_esp_id' => $device->esp_id,
-    //         'device_api_key'  => $device->api_key,
-    //     ]);
-
-    //     $request->session()->regenerate();
-    //     Log::info("User {$user->username} berhasil login menggunakan {$device->esp_id}");
-
-    //     // =========================
-    //     // 7. REDIRECT BERDASARKAN TIPE TIMBANGAN
-    //     // =========================
-    //     if ($user->role === 'user') {
-    //         // Cek apakah Timbangan Order (O) atau Package (P)
-    //         if (preg_match('/Timbangan-([OP])\d+/', $device->esp_id, $m)) {
-    //             return $m[1] === 'O'
-    //                 ? redirect()->route('order.view')
-    //                 : redirect()->route('package.view');
-    //         }
-    //     }
-
-    //     // Fallback jika role/device tidak dikenali
-    //     Auth::logout();
-    //     return redirect()->route('login')->with('error', 'Role atau tipe device tidak dikenali.');
-    // }
-
     public function store(Request $request)
     {
         Log::info('Proses Login Dimulai', $request->only('username', 'esp_id'));
 
         // =========================
-        // 1. VALIDASI DASAR (tanpa esp_id dulu)
+        // 1. VALIDASI DASAR
         // =========================
         $request->validate([
             'username' => 'required|string',
@@ -198,13 +38,13 @@ class LoginController extends Controller
         )) {
             return back()->withErrors([
                 'password' => 'Username atau password salah!',
-            ])->withInput();
+            ])->withInput($request->except('password'));
         }
 
         $user = Auth::user();
 
         // =========================
-        // 3. KHUSUS ADMIN (tidak butuh esp_id)
+        // 3. ADMIN (tidak butuh esp_id)
         // =========================
         if ($user->role === 'admin') {
             $request->session()->regenerate();
@@ -212,115 +52,131 @@ class LoginController extends Controller
         }
 
         // =========================
-        // 4. VALIDASI esp_id HANYA UNTUK NON-ADMIN
+        // 4. VALIDASI esp_id (non-admin)
+        // Dilakukan manual supaya bisa logout kalau gagal;
+        // validate() biasa akan meninggalkan user dalam keadaan login.
         // =========================
-        $request->validate([
+        $validator = Validator::make($request->only('esp_id'), [
             'esp_id' => 'required|string|exists:devices,esp_id',
+        ], [
+            'esp_id.required' => 'Pilih timbangan terlebih dahulu.',
+            'esp_id.exists'   => 'Timbangan tidak ditemukan di database.',
         ]);
 
-        // =========================
-        // 5. LEPAS DEVICE LAMA MILIK USER INI (jika ada)
-        // =========================
-        Device::where('user_id', $user->id)
-            ->where('esp_id', '!=', $request->esp_id)  // bukan device yang baru dipilih
-            ->update([
-                'user_id' => null,
-                'status'  => 'online',
-            ]);
+        if ($validator->fails()) {
+            return $this->failLogin($request, 'esp_id', $validator->errors()->first('esp_id'));
+        }
 
-        // =========================
-        // 6. PENCARIAN & RESET DEVICE
-        // =========================
         $device = Device::where('esp_id', $request->esp_id)->first();
-
-        if ($device) {
-            if (
-                $device->status === 'in_use' &&
-                $device->last_seen_at &&
-                $device->last_seen_at->lt(now()->subMinutes(5))
-            ) {
-                Log::info("Resetting device {$device->esp_id} karena timeout 5 menit.");
-                $device->update([
-                    'user_id' => null,
-                    'status'  => 'online',
-                ]);
-                $device->refresh();
-            }
-
-            if ($device->user_id !== null && $device->user_id !== $user->id) {
-                Auth::logout();
-                return back()->withErrors([
-                    'esp_id' => 'Timbangan ini sedang digunakan oleh user lain.',
-                ])->withInput();
-            }
-        } else {
-            Auth::logout();
-            return back()->withErrors([
-                'esp_id' => 'Timbangan tidak ditemukan di database.',
-            ])->withInput();
+        if (!$device) {
+            return $this->failLogin($request, 'esp_id', 'Timbangan tidak ditemukan di database.');
         }
 
         // =========================
-        // 7. KUNCI DEVICE UNTUK USER INI
+        // 5. TENTUKAN TUJUAN SEBELUM MENGUNCI DEVICE
+        // Format nama: Timbangan-O<nomor> (Order) atau Timbangan-P<nomor> (Package)
+        // Angka 0 di posisi tipe dianggap huruf O (Order), karena prefix di
+        // beberapa node tertulis "Timbangan-04" dan firmware tidak diubah.
+        // Dicek SEBELUM device dikunci, supaya nama salah tidak meninggalkan kunci
         // =========================
-        $device->update([
-            'user_id'              => $user->id,
-            'status'               => 'in_use',
-            'api_key'              => bin2hex(random_bytes(32)),
-            'api_key_generated_at' => now(),
-            'last_online_at'       => now(),
-            'last_seen_at'         => now(),
-        ]);
+        $redirectRoute = null;
+        if ($user->role === 'user' && preg_match('/Timbangan-([OP0])\d+/', $device->esp_id, $m)) {
+            $redirectRoute = $m[1] === 'P' ? 'package.view' : 'order.view';
+        }
+
+        if (!$redirectRoute) {
+            Log::warning("Login ditolak: esp_id '{$device->esp_id}' / role '{$user->role}' tidak sesuai format Timbangan-O<nomor> / Timbangan-P<nomor>");
+            return $this->failLogin($request, 'esp_id', "Nama timbangan '{$device->esp_id}' tidak valid. Harus Timbangan-O<nomor> atau Timbangan-P<nomor>.");
+        }
 
         // =========================
-        // 8. SETUP SESSION
+        // 6. LEPAS KUNCI BASI MILIK USER LAIN (> 5 menit tanpa heartbeat)
+        // =========================
+        if (
+            $device->status === 'in_use' &&
+            $device->user_id &&
+            (int) $device->user_id !== (int) $user->id &&
+            $device->last_seen_at &&
+            $device->last_seen_at->lt(now()->subMinutes(5))
+        ) {
+            Log::info("Resetting device {$device->esp_id} karena timeout 5 menit.");
+            $device->update(['user_id' => null, 'status' => 'online']);
+        }
+
+        // =========================
+        // 7. KUNCI DEVICE SECARA ATOMIK
+        // Berhasil hanya jika device kosong atau memang milik user ini
+        // =========================
+        $apiKey = bin2hex(random_bytes(32));
+
+        $locked = Device::where('id', $device->id)
+            ->where(function ($q) use ($user) {
+                $q->whereNull('user_id')->orWhere('user_id', $user->id);
+            })
+            ->update([
+                'user_id'              => $user->id,
+                'status'               => 'in_use',
+                'api_key'              => $apiKey,
+                'api_key_generated_at' => now(),
+                'last_online_at'       => now(),
+                'last_seen_at'         => now(),
+            ]);
+
+        if (!$locked) {
+            return $this->failLogin($request, 'esp_id', 'Timbangan ini sedang digunakan oleh user lain.');
+        }
+
+        // =========================
+        // 8. LEPAS DEVICE LAMA MILIK USER INI (setelah yang baru berhasil dikunci)
+        // =========================
+        Device::where('user_id', $user->id)
+            ->where('id', '!=', $device->id)
+            ->update(['user_id' => null, 'status' => 'online']);
+
+        // =========================
+        // 9. SESSION
         // =========================
         session([
             'selected_device' => $device->id,
             'selected_esp_id' => $device->esp_id,
-            'device_api_key'  => $device->api_key,
+            'device_api_key'  => $apiKey,
         ]);
 
         $request->session()->regenerate();
         Log::info("User {$user->username} berhasil login menggunakan {$device->esp_id}");
 
-        // =========================
-        // 9. REDIRECT BERDASARKAN TIPE TIMBANGAN
-        // =========================
-        if ($user->role === 'user') {
-            if (preg_match('/Timbangan-([OP])\d+/', $device->esp_id, $m)) {
-                return $m[1] === 'O'
-                    ? redirect()->route('order.view')
-                    : redirect()->route('package.view');
-            }
-        }
+        return redirect()->route($redirectRoute);
+    }
 
+    /**
+     * Gagal login: logout, pastikan tidak ada kunci device tertinggal,
+     * lalu kembali ke form dengan pesan yang tampil di view.
+     */
+    private function failLogin(Request $request, string $field, string $message)
+    {
         Auth::logout();
-        return redirect()->route('login')->with('error', 'Role atau tipe device tidak dikenali.');
+
+        return back()
+            ->withErrors([$field => $message])
+            ->withInput($request->except('password'));
     }
 
     public function logout(Request $request)
     {
-        // Lepaskan device jika ada
+        // Lepaskan semua device milik user ini
         if (Auth::check()) {
-            $device = Device::where('user_id', Auth::id())->first();
-            if ($device) {
-                $device->update([
-                    'user_id' => null,
-                    'status' => 'online',
-                    'last_online_at' => now(),
-                ]);
-            }
+            Device::where('user_id', Auth::id())->update([
+                'user_id'        => null,
+                'status'         => 'online',
+                'last_online_at' => now(),
+            ]);
         }
 
-        // Logout user terlebih dahulu
         Auth::logout();
 
-        // Hancurkan seluruh session lama
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        // Hapus cookie terkait
         Cookie::queue(Cookie::forget('last_esp_id'));
 
         return redirect()->route('login');

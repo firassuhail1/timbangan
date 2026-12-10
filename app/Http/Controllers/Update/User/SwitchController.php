@@ -63,7 +63,7 @@ class SwitchController extends Controller
 
         // Ambil tipe device
         $deviceType = null;
-        if (preg_match('/Timbangan-([OP])\d+/', $newDevice->esp_id, $matches)) {
+        if (preg_match('/Timbangan-([OP])\d+/', preg_replace('/^Timbangan-0/', 'Timbangan-O', $newDevice->esp_id), $matches)) {
             $deviceType = $matches[1];
         }
 

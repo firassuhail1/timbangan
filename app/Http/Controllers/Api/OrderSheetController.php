@@ -247,6 +247,7 @@ class OrderSheetController extends Controller
             'timbangans' => function ($q) use ($start, $end) {
                 $q->select(
                     'id',
+                    'id_user',
                     'id_ordersheet',
                     'no_box',
                     'berat',
@@ -296,6 +297,7 @@ class OrderSheetController extends Controller
                 'created_at'
             )
             ->get()
+            ->loadMissing('timbangans.user:id,username')
             ->filter(fn($o) => $o->timbangans->isNotEmpty());
 
         $nikeOrders    = $orders->filter(fn($o) => strtolower(trim($o->Buyer)) === 'nike');
@@ -336,6 +338,7 @@ class OrderSheetController extends Controller
                 'timbangans'        => $o->timbangans->map(fn($t) => [
                     'id'            => $t->id,
                     'id_user'       => $t->id_user,
+                    'operator'      => $t->user->username ?? '-',
                     'berat'         => $t->berat,
                     'waktu'         => $t->waktu_timbang,
                     'no_box'        => $t->no_box,    // ← tambah juga, dipakai di dialog
@@ -381,6 +384,7 @@ class OrderSheetController extends Controller
                 'timbangans'   => $timbangans->map(fn($t) => [
                     'id'                    => $t->id,
                     'id_user'               => $t->id_user,
+                    'operator'              => $t->user->username ?? '-',
                     'no_box'                => $t->no_box,
                     'status'                => $t->status,
                     'berat'                 => $t->berat,
@@ -510,6 +514,7 @@ class OrderSheetController extends Controller
                 'created_at' // ← tambah keterangan
             )
             ->get()
+            ->loadMissing('timbangans.user:id,username')
             ->filter(fn($o) => $o->timbangans->isNotEmpty());
 
         // Pisah Nike vs Non-Nike
@@ -552,6 +557,7 @@ class OrderSheetController extends Controller
                 'timbangans'        => $o->timbangans->map(fn($t) => [
                     'id'       => $t->id,
                     'id_user'  => $t->id_user,
+                    'operator' => $t->user->username ?? '-',
                     'berat' => $t->berat,
                     'waktu' => $t->waktu_timbang,
                     'no_box'   => $t->no_box,    // ← tambah juga, dipakai di dialog
@@ -648,6 +654,7 @@ class OrderSheetController extends Controller
                 'created_at'
             )
             ->get()
+            ->loadMissing('timbangans.user:id,username')
             ->filter(fn($o) => $o->timbangans->isNotEmpty());
 
         $nike    = $orders->filter(fn($o) => strtolower(trim($o->Buyer)) === 'nike');
@@ -688,7 +695,8 @@ class OrderSheetController extends Controller
                     : 0,
                 'timbangans'        => $o->timbangans->map(fn($t) => [
                     'id'       => $t->id,        // ← tambah
-                    'id_user'  => $t->id_user,   // ← tambah
+                    'id_user'  => $t->id_user,
+                    'operator' => $t->user->username ?? '-',
                     'berat'    => $t->berat,
                     'no_box'   => $t->no_box,    // ← tambah juga, dipakai di dialog
                     'status'   => $t->status,
@@ -849,13 +857,13 @@ class OrderSheetController extends Controller
                 // Log::info('Response body: ' . $response->body());
 
                 if (!$response->successful()) {
-                    Log::error('Sewing API gagal', [
-                        'status' => $response->status(),
+                    // Log::error('Sewing API gagal', [
+                    //     'status' => $response->status(),
 
-                        // Jangan log body 2.4MB! Cukup 500 char pertama
-                        'body'   => substr($response->body(), 0, 500),
-                        'params' => $queryParams
-                    ]);
+                    //     // Jangan log body 2.4MB! Cukup 500 char pertama
+                    //     'body'   => substr($response->body(), 0, 500),
+                    //     'params' => $queryParams
+                    // ]);
                     throw new \RuntimeException('Server sewing error: ' . $response->status());
                 }
 
@@ -1273,7 +1281,10 @@ class OrderSheetController extends Controller
             return response()->json(['success' => true, 'found' => false]);
         }
 
-        $lastTimbangan = $ordersheet->timbangans->first();
+        // $lastTimbangan = $ordersheet->timbangans->first();
+        $lastTimbangan = $ordersheet->timbangans
+            ->first(fn($t) => (float) $t->rasio_batas_beban_min > 0
+                        && (float) $t->rasio_batas_beban_max > 0);
 
         return response()->json([
             'success'           => true,

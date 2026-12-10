@@ -66,6 +66,24 @@
             '</div>';
     }
 
+    function operatorColor(name) {
+        let h = 0;
+        for (const c of String(name || '-')) h = (h * 31 + c.charCodeAt(0)) % 360;
+        return `hsl(${h},65%,45%)`;
+    }
+
+    function operatorSummaryHTML(timbangans) {
+        const m = {};
+        (timbangans || []).forEach(t => {
+            const n = t.operator || '-';
+            m[n] = (m[n] || 0) + 1;
+        });
+        return Object.entries(m)
+            .sort((a, b) => b[1] - a[1])
+            .map(([n, c]) => `<span style="display:inline-block;margin:1px 3px 1px 0;padding:1px 6px;border-radius:10px;font-size:9px;font-weight:700;color:#fff;background:${operatorColor(n)};">${n}: ${c}</span>`)
+            .join('');
+    }
+
     function progressHTML(sudah, target) {
         if (!target || target <= 0) return '';
         const pct = Math.min(100, Math.round((sudah / target) * 100));
@@ -114,9 +132,11 @@
                     let tdBerats = '';
                     padded.forEach(t => {
                         tdBerats += t ?
-                            `<td class="td-berat" style="cursor:pointer;"
+                            `<td class="td-berat" style="cursor:pointer;box-shadow:inset 0 -3px 0 ${operatorColor(t.operator)};"
+                                title="Operator: ${t.operator || '-'} | Box: ${t.no_box || '-'}"
                                 data-riwayat='${JSON.stringify({
                                     id:            t.id,
+                                    operator:      t.operator || "-",
                                     berat:         parseFloat(t.berat).toFixed(2),
                                     no_box:        t.no_box || "-",
                                     waktu_timbang: t.waktu_timbang || "-",
@@ -204,6 +224,7 @@
                         `<td class="td-order" rowspan="${row.rowspan}" style="text-align:left;font-size:10px;word-break:break-all;max-width:100px;">
                             ${r.kj}
                             <div style="margin-top:3px;">${progressHTML(r.timbangans.length, r.total_karton_target)}</div>
+                            <div style="margin-top:3px;">${operatorSummaryHTML(r.timbangans)}</div>
                         </td>` +
                         `<td rowspan="${row.rowspan}" style="font-size:11px;">${r.style || '-'}</td>` +
                         `<td rowspan="${row.rowspan}">${r.color || '-'}</td>` +
@@ -211,7 +232,7 @@
                         `<td rowspan="${row.rowspan}">${r.qty_order || '-'}</td>` +
                         `<td rowspan="${row.rowspan}" style="font-size:10px;">${r.gac_date || '-'}</td>` +
                         `<td rowspan="${row.rowspan}" style="font-size:10px;max-width:80px;">${r.destination || '-'}</td>` +
-                        `<td rowspan="${row.rowspan}">${r.line || '-'}</td>` +
+                        `<td rowspan="${row.rowspan}">${r.line || (r.subcon ? 'S: ' + r.subcon : '-')}</td>` +
                         `<td rowspan="${row.rowspan}">${r.carton_weight_std || '-'}</td>` : '';
                     tbody += `<tr>${infoTds}${row.tdBerats}<td class="td-total">${row.chunkLen}</td><td></td></tr>`;
                 });
@@ -427,9 +448,11 @@
                                 else if (bv > mx) cls = 'w-lebih';
                             }
                             tdWeights += `<td class="td-w ${cls}"
-                                style="font-weight:700;font-size:11px;cursor:pointer;"
+                                style="font-weight:700;font-size:11px;cursor:pointer;box-shadow:inset 0 -3px 0 ${operatorColor(t.operator)};"
+                                title="Operator: ${t.operator || '-'} | Box: ${t.no_box || '-'}"
                                 data-riwayat='${JSON.stringify({
                                     id:            t.id,
+                                    operator:      t.operator || "-",
                                     berat:         bv.toFixed(2),
                                     no_box:        t.no_box || "-",
                                     waktu_timbang: t.waktu_timbang || "-",
@@ -576,6 +599,7 @@
                     <div style="margin-top:4px;">${progressHTML(block.totalCartonInLine, block.total_karton_target)}</div>
                 </td></tr>` +
                 `<tr><th>Total Berat</th><td><strong>${totalBerat} kg</strong></td></tr>` +
+                `<tr><th>Operator</th><td>${operatorSummaryHTML(block.timbangans)}</td></tr>` +
                 `</table>` +
 
                 `<div class="nn-sign-wrap" style="margin-top:6px;"><table class="nn-sign-table">` +
@@ -753,6 +777,50 @@
     // ─────────────────────────────────────────────────────────────
     // TAB SWITCHING
     // ─────────────────────────────────────────────────────────────
+    async function cariBoxOperator(prefix) {
+        const d = reportDataCache[prefix];
+        if (!d) { Swal.fire('Info', 'Tampilkan data dulu.', 'info'); return; }
+
+        const { value: q } = await Swal.fire({
+            title: 'Cari No. Box',
+            input: 'text',
+            inputPlaceholder: 'Contoh: 61 atau A061',
+            showCancelButton: true,
+            confirmButtonText: 'Cari',
+        });
+        if (!q) return;
+        const key = q.trim().toLowerCase();
+        const hits = [];
+
+        (d.nike || []).forEach(r => (r.timbangans || []).forEach((t, i) => {
+            if (String(t.no_box || '').toLowerCase() === key || String(i + 1) === key)
+                hits.push({ kj: r.kj, urut: i + 1, ...t });
+        }));
+
+        (d.non_nike || []).forEach(o => (o.by_line || []).forEach(lg => (lg.timbangans || []).forEach((t, i) => {
+            if (String(t.no_box || '').toLowerCase() === key || String(i + 1) === key)
+                hits.push({ kj: o.kj || o.order_code, urut: i + 1, ...t });
+        })));
+
+        if (!hits.length) {
+            Swal.fire('Tidak ditemukan', `Box "${q}" tidak ada di data ini.`, 'warning');
+            return;
+        }
+
+        Swal.fire({
+            title: `Box ${q}`,
+            width: 650,
+            html: `<table style="width:100%;font-size:12px;text-align:left;border-collapse:collapse;">
+                <tr style="background:#f5f5f5;"><th>Order</th><th>Urutan</th><th>No Box</th><th>Berat</th><th>Waktu</th><th>Operator</th></tr>
+                ${hits.map(h => `<tr>
+                    <td>${h.kj}</td><td>${h.urut}</td><td>${h.no_box || '-'}</td>
+                    <td>${parseFloat(h.berat).toFixed(2)}</td><td>${h.waktu_timbang || '-'}</td>
+                    <td><strong style="color:${operatorColor(h.operator)}">${h.operator || '-'}</strong></td>
+                </tr>`).join('')}
+            </table>`
+        });
+    }
+
     function initTabs(wrapId, attrKey, panelPrefix) {
         const wrap = document.getElementById(wrapId);
         if (!wrap) return;
@@ -860,6 +928,7 @@
                 if (!d) { Swal.fire('Info', 'Tampilkan data dulu.', 'info'); return; }
                 printAllNike(d.nike, `NIKE_${fmtDateForFilename(d.start)}_${fmtDateForFilename(d.end)}`);
             }},
+            { id: 'btn-formal-cari-box', label: 'Cari Box', handler: () => cariBoxOperator('formal') },
             { id: 'btn-formal-print-nonnike', label: 'Print Semua NON-NIKE', handler: () => {
                 const d = reportDataCache['formal'];
                 if (!d) { Swal.fire('Info', 'Tampilkan data dulu.', 'info'); return; }
@@ -903,6 +972,7 @@
         initTabs('buyer-report-wrap', 'buyer', 'buyer');
 
         injectPrintAllButtons('buyer', [
+            { id: 'btn-buyer-cari-box', label: 'Cari Box', handler: () => cariBoxOperator('buyer') },
             { id: 'btn-buyer-print-all', label: 'Print Semua', handler: () => {
                 const d = reportDataCache['buyer'];
                 const buyerName = document.getElementById('buyer-select')?.value;
@@ -1030,7 +1100,7 @@
                 `<td rowspan="${row.rowspan}">${r.qty_order || '-'}</td>` +
                 `<td rowspan="${row.rowspan}" style="font-size:10px;">${r.gac_date || '-'}</td>` +
                 `<td rowspan="${row.rowspan}" style="font-size:10px;max-width:80px;">${r.destination || '-'}</td>` +
-                `<td rowspan="${row.rowspan}">${r.line || '-'}</td>` +
+                `<td rowspan="${row.rowspan}">${r.line || (r.subcon ? 'S: ' + r.subcon : '-')}</td>` +
                 `<td rowspan="${row.rowspan}">${r.carton_weight_std || '-'}</td>` : '';
             const ketTd = row.chunkIdx === 0 ?
                 `<td rowspan="${row.rowspan}" style="min-width:80px;vertical-align:top;padding:4px;font-size:8px;">${(r.keterangan || '').replace(/</g, '&lt;').replace(/>/g, '&gt;') || '-'}</td>` : '';
@@ -1106,7 +1176,7 @@
                 `<td rowspan="${row.rowspan}">${r.qty_order || '-'}</td>` +
                 `<td rowspan="${row.rowspan}" style="font-size:10px;">${r.gac_date || '-'}</td>` +
                 `<td rowspan="${row.rowspan}" style="font-size:10px;max-width:80px;">${r.destination || '-'}</td>` +
-                `<td rowspan="${row.rowspan}">${r.line || '-'}</td>` +
+                `<td rowspan="${row.rowspan}">${r.line || (r.subcon ? 'S: ' + r.subcon : '-')}</td>` +
                 `<td rowspan="${row.rowspan}">${r.carton_weight_std || '-'}</td>` : '';
             const ketTd = row.chunkIdx === 0 ?
                 `<td rowspan="${row.rowspan}" style="min-width:80px;vertical-align:top;padding:4px;font-size:8px;">${(r.keterangan || '').replace(/</g, '&lt;').replace(/>/g, '&gt;') || '-'}</td>` : '';
