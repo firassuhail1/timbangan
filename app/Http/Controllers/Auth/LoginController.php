@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\Update\Device;
+use App\Models\User;
+use App\Support\SingleSession;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cookie;
@@ -18,6 +20,24 @@ class LoginController extends Controller
         return view('auth.password.lupa-password');
     }
 
+    public function checkSession(Request $request)
+    {
+        $data = $request->validate(['username' => 'required|string', 'password' => 'required|string']);
+
+        // validate() hanya mengecek password, tidak me-login-kan
+        if (!Auth::validate($data)) {
+            return response()->json(['conflict' => false]);
+        }
+
+        $user = User::where('username', $data['username'])->first();
+
+        if (!SingleSession::conflict($request, $user)) {
+            return response()->json(['conflict' => false]);
+        }
+
+        return response()->json(['conflict' => true] + SingleSession::info($user));
+    }
+
     public function store(Request $request)
     {
         // Log::info('Proses Login Dimulai', $request->only('username', 'esp_id'));
@@ -29,6 +49,16 @@ class LoginController extends Controller
             'username' => 'required|string',
             'password' => 'required|string',
         ]);
+
+        $target = User::where('username', $request->username)->first();
+        // Password baru dicek di sini kalau memang ada sesi lain yang aktif
+        if ($target && !$request->boolean('force')
+            && SingleSession::conflict($request, $target)
+            && Auth::validate($request->only('username', 'password'))) {
+            return back()
+                ->withErrors(['username' => 'Akun ini sedang login di perangkat lain.'])
+                ->withInput($request->except('password'));
+        }
 
         // =========================
         // 2. AUTH USER
@@ -148,6 +178,8 @@ class LoginController extends Controller
         $request->session()->regenerate();
         // Log::info("User {$user->username} berhasil login menggunakan {$device->esp_id}");
 
+        SingleSession::claim($request, $user);
+
         return redirect()->route($redirectRoute);
     }
 
@@ -168,12 +200,18 @@ class LoginController extends Controller
     public function logout(Request $request)
     {
         // Lepaskan semua device milik user ini
-        if (Auth::check()) {
+        // Jangan lepas timbangan kalau akun sudah diambil alih perangkat lain
+        $diambilAlih = Auth::check()
+            && Auth::user()->active_login_token
+            && !SingleSession::owns($request, Auth::user());
+
+        if (Auth::check() && !$diambilAlih) {
             Device::where('user_id', Auth::id())->update([
                 'user_id'        => null,
                 'status'         => 'online',
                 'last_online_at' => now(),
             ]);
+            SingleSession::release(Auth::user());
         }
 
         Auth::logout();

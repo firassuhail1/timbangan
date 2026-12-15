@@ -32,6 +32,7 @@ Route::middleware('guest')->group(function () {
     Route::get('/', [HomeController::class, 'index'])->name('login');
     // Route::get('login/view', [LoginController::class, 'index']);
     Route::post('login/store', [LoginController::class, 'store'])->name('login.store');
+    Route::post('login/check-session', [LoginController::class, 'checkSession'])->middleware('throttle:20,1');
     Route::get('login/admin', [LoginController::class, 'admin'])->name('login.admin');
 });
 
@@ -89,7 +90,7 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->group(function () {
         ->name('admin.firmware.delete');
 });
 
-Route::middleware(['auth', 'role:user'])->prefix('user')->group(function () {
+Route::middleware(['auth', 'role:user', 'single.session'])->prefix('user')->group(function () {
     Route::get('/home', [DashboardController::class, 'index'])->name('dashboard');
 
     // ORDERSHEET

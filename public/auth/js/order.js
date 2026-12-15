@@ -327,9 +327,9 @@ function initSearch() {
         fetchData(lastState.page || 1)
     } else {
         // Belum ada state tersimpan → isi default rentang tanggal (3 bln lalu – 6 bln depan)
-        const def = getDefaultDateRange()
-        document.getElementById('start_date').value = def.start
-        document.getElementById('end_date').value = def.end
+        const today = toInputDate(new Date())
+        document.getElementById('start_date').value = today
+        document.getElementById('end_date').value = today
         fetchData(1)
     }
 
@@ -2219,80 +2219,61 @@ const userId = window.APP?.userId ?? null
 const isAuth = window.APP?.isAuth ?? false
 
 async function loadAvailableDevices() {
+    const list = document.getElementById('deviceList')
+    const nameEl = document.getElementById('currentDeviceName')
+
     try {
-        const res = await fetch('/user/devices/available')
-        if (!res.ok) throw new Error(`HTTP ${res.status}`)
-
+        const res = await fetch('/user/devices/available', { signal: AbortSignal.timeout(8000) })
+        if (!res.ok) throw Object.assign(new Error('HTTP'), { status: res.status })
         const devices = await res.json()
-        const list = document.getElementById('deviceList')
-        list.innerHTML = ''
 
-        // Ambil device user login (in_use)
-        const currentUserDevice = devices.find(
-            (d) => d.status === 'in_use' && d.user_id === parseInt(userId)
-        )
-        if (currentUserDevice) {
-            currentDeviceId = currentUserDevice.id
-            document.getElementById('currentDeviceName').textContent =
-                currentUserDevice.name || currentUserDevice.esp_id
+        const mine = devices.find((d) => d.status === 'in_use' && d.user_id === parseInt(userId))
+        currentDeviceId = mine?.id ?? null
+        window.APP.espId = mine?.esp_id ?? ''
+        nameEl.textContent = mine ? mine.name || mine.esp_id : 'Pilih Device...'
 
-            // Sync espId dari data fresh API
-            window.APP.espId = currentUserDevice.esp_id || ''
-        } else {
-            currentDeviceId = null
-            document.getElementById('currentDeviceName').textContent =
-                'Pilih Device...'
-            
-            // Pastikan kosong jika tidak ada device
-            window.APP.espId = ''
-        }
+        const labels = { in_use: 'Sedang Dipakai', online: 'Online', offline: 'Offline' }
+        const colors = { in_use: 'bg-success', online: 'bg-light text-dark', offline: 'bg-danger' }
 
-        devices.forEach((device) => {
-            const isCurrent = device.id === currentDeviceId
-            const statusBadge =
-                device.status === 'in_use'
-                    ? 'Sedang Dipakai'
-                    : device.status === 'online'
-                      ? 'Online'
-                      : 'Offline'
-            const bgClass =
-                device.status === 'in_use'
-                    ? 'bg-success text-white'
-                    : device.status === 'online'
-                      ? 'bg-light text-dark'
-                      : 'bg-danger text-white'
+        list.replaceChildren(...devices.map((d) => {
+            const li = document.createElement('li')
+            const btn = document.createElement('button')
+            btn.type = 'button'
+            btn.className = 'dropdown-item d-flex justify-content-between align-items-center gap-3'
+            if (d.id === currentDeviceId) btn.classList.add('active')
 
-            const item = document.createElement('li')
-            item.innerHTML = `
-                            <a class="dropdown-item d-flex justify-content-between align-items-center ${
-                                isCurrent ? 'active' : ''
-                            }"
-                            href="javascript:void(0)"
-                            onclick="prepareSwitch(${device.id}, '${(
-                                device.name || device.esp_id
-                            ).replace(/'/g, "\\'")}', '${device.esp_id}')"
-                            style="background-color: ${
-                                bgClass.includes('bg-light') ? '#f8f9fa' : ''
-                            }; color: ${
-                                bgClass.includes('text-white') ? '#fff' : '#000'
-                            };">
-                                <div>
-                                    <div><strong>${
-                                        device.name || device.esp_id
-                                    }</strong></div>
-                                    <small class="text-muted">ID: ${
-                                        device.esp_id
-                                    }</small>
-                                </div>
-                                <span class="badge ${bgClass} ms-2">${statusBadge}</span>
-                            </a>
-                        `
-            list.appendChild(item)
-        })
+            const name = document.createElement('strong')
+            name.textContent = d.name || d.esp_id
+            const badge = document.createElement('span')
+            badge.className = `badge ${colors[d.status] || colors.offline}`
+            badge.textContent = labels[d.status] || 'Offline'
+
+            btn.append(name, badge)
+            btn.addEventListener('click', () => prepareSwitch(d.id, d.name || d.esp_id, d.esp_id))
+            li.append(btn)
+            return li
+        }))
+        list.dataset.loaded = '1'
     } catch (err) {
         console.error('Gagal load device:', err)
-        document.getElementById('deviceList').innerHTML =
-            '<li><a class="dropdown-item text-danger text-center" href="#">Error loading devices</a></li>'
+
+        let pesan = 'Jawaban server tidak terbaca. Muat ulang halaman.'
+        if (err.name === 'TimeoutError') pesan = 'Server terlalu lama merespons.'
+        else if (err.name === 'TypeError') pesan = 'Server tidak bisa dihubungi. Periksa jaringan.'
+        else if (err.status) pesan = `Gagal memuat timbangan (kode ${err.status}).`
+
+        const li = document.createElement('li')
+        li.id = 'deviceError'
+        li.className = 'px-3 py-2 small text-danger text-wrap'
+        li.textContent = `${pesan} Dicoba lagi otomatis dalam 1 menit.`
+
+        document.getElementById('deviceError')?.remove()
+        if (list.dataset.loaded) {
+            list.prepend(li) // daftar lama tetap ditampilkan
+        } else {
+            list.replaceChildren(li)
+            nameEl.textContent = 'Gagal memuat'
+        }
     }
 }
 
@@ -2305,12 +2286,15 @@ function prepareSwitch(id, name, esp_id) {
     document.getElementById('targetDeviceName').textContent = name || esp_id
     document.getElementById('targetDeviceId').textContent = esp_id
 
-    const modal = new bootstrap.Modal(
+    const modal = bootstrap.Modal.getOrCreateInstance(
         document.getElementById('confirmSwitchModal')
     )
     modal.show()
 
-    document.getElementById('confirmSwitchBtn').onclick = () => switchDevice(id)
+    const confirmBtn = document.getElementById('confirmSwitchBtn')
+    confirmBtn.disabled = false
+    confirmBtn.innerHTML = '<i class="fa-solid fa-check"></i> Ya, Pindah Sekarang'
+    confirmBtn.onclick = () => switchDevice(id)
 }
 
 async function reloadReport() {
@@ -2515,7 +2499,29 @@ function showRiwayatDialog(el) {
     });
 }
 
+let isSwitching = false
+
+function unlockSwitch() {
+    isSwitching = false
+    const btn = document.getElementById('confirmSwitchBtn')
+    if (btn) {
+        btn.disabled = false
+        btn.innerHTML = '<i class="fa-solid fa-check"></i> Ya, Pindah Sekarang'
+    }
+}
+
 async function switchDevice(deviceId) {
+    if (isSwitching) return          // klik ganda diabaikan
+    isSwitching = true
+
+    const btn = document.getElementById('confirmSwitchBtn')
+    if (btn) {
+        btn.disabled = true
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Memproses...'
+    }
+    // Tutup modal konfirmasi sekarang, jangan menunggu dialog sukses
+    bootstrap.Modal.getInstance(document.getElementById('confirmSwitchModal'))?.hide()
+
     try {
         const res = await fetch('/user/devices/switch', {
             method: 'POST',
@@ -2553,10 +2559,12 @@ async function switchDevice(deviceId) {
                 }
             )
         } else {
+            unlockSwitch()
             Swal.fire('Gagal', data.message || 'Terjadi kesalahan', 'error')
         }
     } catch (err) {
         console.error(err)
+        unlockSwitch()
         Swal.fire('Error', 'Tidak dapat terhubung ke server', 'error')
     }
 }

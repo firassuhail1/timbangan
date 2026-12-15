@@ -18,6 +18,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'idle' => \App\Http\Middleware\IdleLogout::class,
             'touch.lock' => \App\Http\Middleware\TouchDeviceLock::class,
             'guest' => \App\Http\Middleware\RedirectIfAuthenticated::class,
+            'single.session' => \App\Http\Middleware\EnsureSingleSession::class,
         ]);
         $middleware->append(\App\Http\Middleware\ObfuscateHtmlMiddleware::class);
         $middleware->append(\App\Http\Middleware\IdleLogout::class);
@@ -28,11 +29,11 @@ return Application::configure(basePath: dirname(__DIR__))
                 return null; // error lain tetap seperti biasa
             }
 
-            \Illuminate\Support\Facades\Log::warning('419', [
-                'url'          => $request->path(),
-                'kirim_cookie' => $request->hasCookie(config('session.cookie')),
-                'ip'           => $request->ip(),
-            ]);
+            // \Illuminate\Support\Facades\Log::warning('419', [
+            //     'url'          => $request->path(),
+            //     'kirim_cookie' => $request->hasCookie(config('session.cookie')),
+            //     'ip'           => $request->ip(),
+            // ]);
 
             if ($request->expectsJson()) {
                 return null; // request AJAX tidak diubah

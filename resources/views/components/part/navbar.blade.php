@@ -4,7 +4,7 @@
         <!-- Kiri: Burger (mobile/tablet) + Search (desktop) -->
         <div class="d-flex align-items-center flex-shrink-0">
             <!-- Burger hanya muncul di < xl -->
-            <a href="#" class="burger-btn d-block d-xl-none me-3 text-decoration-none">
+            <a href="#" class="burger-btn d-block me-3 text-decoration-none">
                 <i class="fa-solid fa-bars fs-3" style="color: #435ebe"></i>
             </a>
 
@@ -104,6 +104,35 @@
 </header>
 
 @push('js')
+    <style>
+        body.sidebar-collapsed #sidebar { display: none !important; }
+        body.sidebar-collapsed #main { margin-left: 0 !important; }
+    </style>
+    <script>
+        // Burger di layar >= 1200px: collapse/expand sidebar (di bawah itu tetap pakai bawaan Mazer)
+        document.addEventListener('DOMContentLoaded', () => {
+            const burger = document.querySelector('.burger-btn');
+            if (!burger) return;
+
+            try {
+                if (localStorage.getItem('sidebarCollapsed') === '1' && window.innerWidth >= 1200) {
+                    document.body.classList.add('sidebar-collapsed');
+                }
+            } catch (e) {}
+
+            burger.addEventListener('click', (e) => {
+                if (window.innerWidth < 1200) return;   // mobile/tablet: biarkan Mazer yang handle
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                const collapsed = document.body.classList.toggle('sidebar-collapsed');
+                try { localStorage.setItem('sidebarCollapsed', collapsed ? '1' : '0'); } catch (err) {}
+            }, true);   // capture, supaya jalan sebelum handler Mazer
+
+            window.addEventListener('resize', () => {
+                if (window.innerWidth < 1200) document.body.classList.remove('sidebar-collapsed');
+            });
+        });
+    </script>
     <script>
         document.addEventListener('DOMContentLoaded', () => {
             const notifBadge = document.getElementById('notifBadge');

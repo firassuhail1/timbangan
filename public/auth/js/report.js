@@ -24,6 +24,67 @@
     'use strict';
 
     const reportDataCache = {};
+    const reportCfgCache = {};
+
+    function reportTerms(q) {
+        return String(q || '').toLowerCase().split(/[;\s]+/).map(s => s.trim()).filter(Boolean);
+    }
+
+    function orderMatches(o, terms) {
+        const lines = (o.by_line || []).map(l => l.line);
+        const hay = [
+            o.kj, o.order_code, o.po, o.style, o.color, o.destination,
+            o.line, o.subcon, o.buyer, o.gac_date, o.keterangan, ...lines
+        ].map(v => String(v ?? '')).join(' ').toLowerCase();
+        const qty = String(parseInt(o.qty_order) || '');
+        // qty dicocokkan persis (600 tidak ikut 6000), kolom lain "mengandung"
+        return terms.every(t => hay.includes(t) || qty === t);
+    }
+
+    function applyReportSearch(prefix) {
+        const d = reportDataCache[prefix];
+        const cfg = reportCfgCache[prefix];
+        if (!d || !cfg) return;
+
+        const input = document.getElementById(`${prefix}-search-input`);
+        const terms = reportTerms(input?.value);
+        const nike = terms.length ? d.nike.filter(o => orderMatches(o, terms)) : d.nike;
+        const nonNike = terms.length ? d.non_nike.filter(o => orderMatches(o, terms)) : d.non_nike;
+
+        const emptyMsg = terms.length ? 'Tidak ada data yang cocok dengan pencarian' : null;
+        renderNike(cfg.nikeEl, cfg.nikeBadge, nike, cfg.idPrefix + '-nk', emptyMsg);
+        renderNonNike(cfg.nonNikeEl, cfg.nonNikeBadge, nonNike, cfg.idPrefix + '-nn', emptyMsg);
+
+        const info = document.getElementById(`${prefix}-search-info`);
+        if (info) {
+            info.textContent = terms.length
+                ? `Cocok: NIKE ${nike.length}/${d.nike.length} · NON-NIKE ${nonNike.length}/${d.non_nike.length}`
+                : '';
+        }
+    }
+
+    function injectSearchBox(prefix) {
+        const filterBtn = document.getElementById(`btn-${prefix}-filter`);
+        if (!filterBtn || document.getElementById(`${prefix}-search-input`)) return;
+
+        const wrap = document.createElement('div');
+        wrap.innerHTML = `
+            <label>Cari (qty, KJ, style, PO, dll)</label>
+            <input type="text" id="${prefix}-search-input" placeholder="Contoh: 600 atau KJ-283728"
+                style="font-size:11px;padding:4px 8px;border:1px solid #ced4da;border-radius:4px;min-width:200px;" autocomplete="off">
+            <div id="${prefix}-search-info" style="font-size:10px;color:#666;margin-top:2px;"></div>`;
+        filterBtn.parentElement.after(wrap);
+
+        let timer = null;
+        const input = wrap.querySelector('input');
+        input.addEventListener('input', () => {
+            clearTimeout(timer);
+            timer = setTimeout(() => applyReportSearch(prefix), 250);
+        });
+        input.addEventListener('keydown', e => {
+            if (e.key === 'Escape') { input.value = ''; applyReportSearch(prefix); }
+        });
+    }
 
     function fmtDateForFilename(dateStr) {
         if (!dateStr) return '';
@@ -104,7 +165,7 @@
     // ─────────────────────────────────────────────────────────────
     // RENDER NIKE
     // ─────────────────────────────────────────────────────────────
-    function renderNike(targetEl, targetBadge, rows, idPrefix) {
+    function renderNike(targetEl, targetBadge, rows, idPrefix, emptyMsg) {
         const COLS = 25;
         const ROWS_PER_PAGE = 24;
 
@@ -112,7 +173,7 @@
 
         if (!rows.length) {
             if (targetBadge) targetBadge.textContent = '0';
-            targetEl.innerHTML = '<div class="formal-empty">Tidak ada data NIKE pada rentang tanggal ini</div>';
+            targetEl.innerHTML = `<div class="formal-empty">${emptyMsg || 'Tidak ada data NIKE pada rentang tanggal ini'}</div>`;
             return;
         }
 
@@ -321,7 +382,7 @@
     // ─────────────────────────────────────────────────────────────
     // RENDER NON-NIKE
     // ─────────────────────────────────────────────────────────────
-    function renderNonNike(targetEl, targetBadge, orders, idPrefix) {
+    function renderNonNike(targetEl, targetBadge, orders, idPrefix, emptyMsg) {
         const COLS_PER_BLOCK = 10;
         const ROWS_PER_BLOCK = 5;
         const CARTON_PER_BLOCK = COLS_PER_BLOCK * ROWS_PER_BLOCK;
@@ -331,7 +392,7 @@
 
         if (!orders.length) {
             if (targetBadge) targetBadge.textContent = '0';
-            targetEl.innerHTML = '<div class="formal-empty">Tidak ada data Non-Nike pada rentang tanggal ini</div>';
+            targetEl.innerHTML = `<div class="formal-empty">${emptyMsg || 'Tidak ada data Non-Nike pada rentang tanggal ini'}</div>`;
             return;
         }
 
@@ -763,8 +824,8 @@
                 start, end
             };
 
-            renderNike(cfg.nikeEl, cfg.nikeBadge, json.nike || [], cfg.idPrefix + '-nk');
-            renderNonNike(cfg.nonNikeEl, cfg.nonNikeBadge, json.non_nike || [], cfg.idPrefix + '-nn');
+            reportCfgCache[cfg.idPrefix] = cfg;
+            applyReportSearch(cfg.idPrefix);
         } catch (err) {
             const errHTML = `<div class="formal-empty" style="color:#ef5350;padding:20px;">
                 <i class="fas fa-exclamation-circle" style="font-size:24px;display:block;margin-bottom:8px;"></i>
@@ -870,6 +931,7 @@
     // ─────────────────────────────────────────────────────────────
     function initMyReport() {
         initTabs('my-report-wrap', 'my', 'my');
+        injectSearchBox('my');
 
         injectPrintAllButtons('my', [
             { id: 'btn-my-print-nike', label: 'Print Semua NIKE', handler: () => {
@@ -921,6 +983,7 @@
     // ─────────────────────────────────────────────────────────────
     function initFormalReport() {
         initTabs('formal-report-wrap', 'formal', 'formal');
+        injectSearchBox('formal');
 
         injectPrintAllButtons('formal', [
             { id: 'btn-formal-print-nike', label: 'Print Semua NIKE', handler: () => {
@@ -970,6 +1033,7 @@
     // ─────────────────────────────────────────────────────────────
     async function initBuyerReport() {
         initTabs('buyer-report-wrap', 'buyer', 'buyer');
+        injectSearchBox('buyer');
 
         injectPrintAllButtons('buyer', [
             { id: 'btn-buyer-cari-box', label: 'Cari Box', handler: () => cariBoxOperator('buyer') },
@@ -1036,6 +1100,10 @@
             document.getElementById('buyer-date-start').value = today;
             document.getElementById('buyer-date-end').value = today;
             document.getElementById('buyer-select').value = '';
+            const bs = document.getElementById('buyer-search-input');
+            if (bs) bs.value = '';
+            const bi = document.getElementById('buyer-search-info');
+            if (bi) bi.textContent = '';
             document.getElementById('buyer-range-label').textContent = 'Hari ini';
             const msg = `<div class="formal-empty"><i class="fas fa-filter" style="font-size:24px;opacity:0.3;display:block;margin-bottom:8px;"></i>Pilih buyer lalu klik "Tampilkan"</div>`;
             document.getElementById('buyer-nike-report-content').innerHTML = msg;

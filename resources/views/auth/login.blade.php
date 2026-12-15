@@ -810,6 +810,13 @@
     </div>
 
     <script>
+        window.addEventListener('pageshow', (e) => {
+            const nav = performance.getEntriesByType('navigation')[0];
+            if (e.persisted || nav?.type === 'back_forward') {
+                location.reload();
+            }
+        });
+
         document.addEventListener('DOMContentLoaded', async () => {
             // Pastikan ini dipanggil setelah user login dan halaman dashboard terbuka
             async function initSanctum() {
@@ -1091,6 +1098,8 @@
             });
         });
     </script>
+    <script src="{{ asset('assets/js/sweetalert2/sweetalert2.all.min.js') }}"></script>
+    <script src="{{ asset('auth/js/login-conflict.js') }}"></script>
 </body>
 
 </html>

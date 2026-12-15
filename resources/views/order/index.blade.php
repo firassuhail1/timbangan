@@ -874,6 +874,24 @@
     @push('css')
         <link rel="stylesheet" href="{{ asset('auth/css/order.css') }}">
         <style>
+            /* Tombol close terlihat di dark mode */
+            [data-bs-theme="dark"] .btn-close,
+            html.theme-dark .btn-close,
+            body.theme-dark .btn-close,
+            .theme-dark .btn-close {
+                filter: invert(1) grayscale(100%) brightness(200%);
+                opacity: 0.8;
+            }
+
+            /* Judul header modal ikut terang (kelas text-dark memaksa warna gelap) */
+            [data-bs-theme="dark"] .modal-header.text-dark,
+            html.theme-dark .modal-header.text-dark,
+            body.theme-dark .modal-header.text-dark,
+            .theme-dark .modal-header.text-dark {
+                color: #f2f2f2 !important;
+            }
+        </style>
+        <style>
             .scanner-indicator {
                 display: inline-flex;
                 align-items: center;
@@ -935,6 +953,8 @@
         <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
         <script src="{{ asset('assets/js/bootstrap/bootstrap.bundle.js') }}"></script>
         <script src="{{ asset('assets/js/sweetalert2/sweetalert2.all.min.js') }}"></script>
+        <script src="{{ asset('assets/js/sweetalert2/sweetalert2.all.min.js') }}"></script>
+
         {{-- <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
         <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script> --}}
         <!-- <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script> -->
@@ -1053,7 +1073,8 @@
             });
         </script>
 
-        <script src="{{ asset('auth/js/order.js') }}"></script>
+        <script src="{{ asset('auth/js/session-guard.js') }}"></script>
+        <script src="{{ asset('auth/js/order.js') }}?v=2"></script>
         @vite(['resources/js/app.js'])
     @endpush
 
