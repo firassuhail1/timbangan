@@ -43,7 +43,7 @@ class WeightController extends Controller
         Cache::put("current_id_{$espId}", $id, $ttl);
         Cache::put("weight_preview_{$espId}_{$id}", 0, $ttl);
 
-        Log::info('SET CURRENT ID', compact('espId', 'id'));
+        // Log::info('SET CURRENT ID', compact('espId', 'id'));
 
         return response()->json([
             'success'    => true,
@@ -112,11 +112,11 @@ class WeightController extends Controller
             now()->addSeconds(15)
         );
 
-        Log::info('BERAT MASUK', [
-            'esp_id' => $device->esp_id,
-            'order'  => $id,
-            'kg'     => $berat
-        ]);
+        // Log::info('BERAT MASUK', [
+        //     'esp_id' => $device->esp_id,
+        //     'order'  => $id,
+        //     'kg'     => $berat
+        // ]);
 
         return response()->json(['status' => 'OK']);
     }
@@ -266,8 +266,19 @@ class WeightController extends Controller
             ], 422);
         }
 
-        $noBox = trim((string) $request->no_box);
-        $noBox = $noBox !== '' ? $noBox : null;
+        // Nilai yang disimpan: apa adanya seperti input operator
+        $noBoxSimpan = trim((string) $request->no_box);
+        $noBoxSimpan = $noBoxSimpan !== '' ? $noBoxSimpan : null;
+
+        // Nilai untuk cek dobel/lock: null jika kosong atau hanya placeholder ("-", "--", "strip", dll)
+        $noBox = $noBoxSimpan;
+        if ($noBox !== null) {
+            $isPlaceholder = preg_match('/^[\-–—_.\s]+$/u', $noBox)
+                || in_array(mb_strtolower($noBox), ['strip', 'n/a', 'na', 'kosong', 'tanpa nomor'], true);
+            if ($isPlaceholder) {
+                $noBox = null;
+            }
+        }
 
         // Lock hanya jika ada nomor box (Nike tanpa nomor dilewati)
         $lock = null;
@@ -390,7 +401,7 @@ class WeightController extends Controller
                 'id_device'             => $device->id,
                 'id_ordersheet'         => $ordersheet->id,
                 'berat'                 => $berat,
-                'no_box'                => $noBox,
+                'no_box'                => $noBoxSimpan,
                 'pcs'                   => intval($request->PCS) ?: 0, // ← simpan PCS saat itu
                 'rasio_batas_beban_min' => $request->rasio_batas_beban_min,
                 'rasio_batas_beban_max' => $request->rasio_batas_beban_max,

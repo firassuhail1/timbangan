@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Update\Device;
 use App\Models\User;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Http\Request;
 // use Illuminate\Support\Facades\Auth;
 
@@ -58,11 +60,12 @@ class DeviceLoginController extends Controller
             ->orderBy('name')
             ->get()
             ->map(function ($device) {
+                $ref = $device->lock_active_at ?? $device->last_seen_at;
                 if (
                     $device->status === 'in_use' &&
-                    $device->last_seen_at &&
-                    $device->last_seen_at->lt(now()->subMinutes(5))
+                    (!$ref || Carbon::parse($ref)->lt(now()->subMinutes(15)))
                 ) {
+                    // Log::warning("Kunci basi dilepas: {$device->esp_id} user={$device->user_id} ref={$ref}");
                     $device->update(['status' => 'online', 'user_id' => null]);
                     $device->user = null;
                 }

@@ -16,11 +16,30 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'role' => \App\Http\Middleware\Role::class,
             'idle' => \App\Http\Middleware\IdleLogout::class,
+            'touch.lock' => \App\Http\Middleware\TouchDeviceLock::class,
             'guest' => \App\Http\Middleware\RedirectIfAuthenticated::class,
         ]);
         $middleware->append(\App\Http\Middleware\ObfuscateHtmlMiddleware::class);
         $middleware->append(\App\Http\Middleware\IdleLogout::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        //
+        $exceptions->render(function (\Symfony\Component\HttpKernel\Exception\HttpException $e, \Illuminate\Http\Request $request) {
+            if ($e->getStatusCode() !== 419) {
+                return null; // error lain tetap seperti biasa
+            }
+
+            \Illuminate\Support\Facades\Log::warning('419', [
+                'url'          => $request->path(),
+                'kirim_cookie' => $request->hasCookie(config('session.cookie')),
+                'ip'           => $request->ip(),
+            ]);
+
+            if ($request->expectsJson()) {
+                return null; // request AJAX tidak diubah
+            }
+
+            return redirect()->route('login')
+                ->withInput($request->only('username', 'esp_id'))
+                ->with('error', 'Halaman sudah kedaluwarsa. Silakan coba lagi.');
+        });
     })->create();

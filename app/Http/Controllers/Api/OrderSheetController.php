@@ -456,7 +456,7 @@ class OrderSheetController extends Controller
 
     public function formalReport(Request $request)
     {
-        \Illuminate\Support\Facades\Log::info('masuk formalReport');
+        // \Illuminate\Support\Facades\Log::info('masuk formalReport');
 
         $start = $request->get('start', now()->format('Y-m-d'));
         $end   = $request->get('end',   now()->format('Y-m-d'));

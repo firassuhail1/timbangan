@@ -2121,13 +2121,7 @@ function initSaveButton() {
                     html: json.message,
                     confirmButtonColor: '#435ebe',
                 })
-                // Bila klik pertama sebenarnya sukses, bersihkan form agar tidak diulang
-                document.getElementById('no_box').value = ''
-                resetPreviewUI()
-                reloadReport()
-                if (window.currentSelectedItem) {
-                    await loadProgressModal(window.currentSelectedItem)
-                }
+                document.getElementById('no_box')?.focus()
                 return
             }
 

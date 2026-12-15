@@ -36,7 +36,7 @@ class SwitchController extends Controller
         $newDevice = Device::findOrFail($request->device_id);
 
         // Device baru harus online atau sedang dipakai user login
-        if ($newDevice->status === 'in_use' && $newDevice->user_id !== Auth::id()) {
+        if ($newDevice->status === 'in_use' && (int) $newDevice->user_id !== (int) Auth::id()) {
             return response()->json([
                 'success' => false,
                 'message' => 'Device sedang digunakan oleh pengguna lain.'
@@ -59,6 +59,9 @@ class SwitchController extends Controller
                 'status'  => 'in_use',
                 'last_online_at' => now(),
             ]);
+
+            // kunci dihitung aktif sejak pindah (query builder, tidak terkena $fillable)
+            Device::where('id', $newDevice->id)->update(['lock_active_at' => now()]);
         });
 
         // Ambil tipe device

@@ -107,6 +107,13 @@ class DeviceController extends Controller
             $device->current_firmware_version = $request->version;
         }
 
+        if ($device->exists && $device->last_seen_at) {
+            $gap = (int) $device->last_seen_at->diffInSeconds(now());
+            if ($gap > 150) {
+                // Log::warning("Heartbeat terlambat: {$device->esp_id} jeda {$gap} detik");
+            }
+        }
+
         $device->ip_address     = $request->ip();
         $device->last_seen_at   = now();
         $device->last_online_at = now();

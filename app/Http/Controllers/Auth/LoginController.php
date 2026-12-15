@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Validator;
 
 class LoginController extends Controller
@@ -19,7 +20,7 @@ class LoginController extends Controller
 
     public function store(Request $request)
     {
-        Log::info('Proses Login Dimulai', $request->only('username', 'esp_id'));
+        // Log::info('Proses Login Dimulai', $request->only('username', 'esp_id'));
 
         // =========================
         // 1. VALIDASI DASAR
@@ -36,6 +37,7 @@ class LoginController extends Controller
             $request->only('username', 'password'),
             $request->boolean('remember')
         )) {
+            Log::warning('Login gagal (password): username/password salah', $request->only('username'));
             return back()->withErrors([
                 'password' => 'Username atau password salah!',
             ])->withInput($request->except('password'));
@@ -80,7 +82,7 @@ class LoginController extends Controller
         // Dicek SEBELUM device dikunci, supaya nama salah tidak meninggalkan kunci
         // =========================
         $redirectRoute = null;
-        if ($user->role === 'user' && preg_match('/Timbangan-([OP0])\d+/', $device->esp_id, $m)) {
+        if ($user->role === 'user' && preg_match('/Timbangan-([OP0]?)\d+/', $device->esp_id, $m)) {
             $redirectRoute = $m[1] === 'P' ? 'package.view' : 'order.view';
         }
 
@@ -96,10 +98,10 @@ class LoginController extends Controller
             $device->status === 'in_use' &&
             $device->user_id &&
             (int) $device->user_id !== (int) $user->id &&
-            $device->last_seen_at &&
-            $device->last_seen_at->lt(now()->subMinutes(5))
+            Carbon::parse($device->lock_active_at ?? $device->last_seen_at ?? now()->subYear())
+                ->lt(now()->subMinutes(15))
         ) {
-            Log::info("Resetting device {$device->esp_id} karena timeout 5 menit.");
+            Log::info("Resetting device {$device->esp_id}: tidak ada aktivitas operator 15 menit.");
             $device->update(['user_id' => null, 'status' => 'online']);
         }
 
@@ -120,6 +122,7 @@ class LoginController extends Controller
                 'api_key_generated_at' => now(),
                 'last_online_at'       => now(),
                 'last_seen_at'         => now(),
+                'lock_active_at'       => now(),
             ]);
 
         if (!$locked) {
@@ -143,7 +146,7 @@ class LoginController extends Controller
         ]);
 
         $request->session()->regenerate();
-        Log::info("User {$user->username} berhasil login menggunakan {$device->esp_id}");
+        // Log::info("User {$user->username} berhasil login menggunakan {$device->esp_id}");
 
         return redirect()->route($redirectRoute);
     }
@@ -154,6 +157,7 @@ class LoginController extends Controller
      */
     private function failLogin(Request $request, string $field, string $message)
     {
+        Log::warning("Login gagal ({$field}): {$message}", $request->only('username', 'esp_id'));
         Auth::logout();
 
         return back()
