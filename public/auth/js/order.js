@@ -511,6 +511,7 @@ function openModalForItem(item) {
     modalElement.addEventListener('hidden.bs.modal', () => {
         stopPolling()
         stopListening()
+        _wcLastSent = null
         document.getElementById('manualWeight').value = ''
 
         // ← Reset progress
@@ -539,7 +540,18 @@ function openModalForItem(item) {
     modal.show()
 }
 
+let _checkingPromptBusy = false
 async function checkAndPromptChecking(item) {
+    if (_checkingPromptBusy) return      // sudah ada pengecekan/dialog berjalan
+    _checkingPromptBusy = true
+    try {
+        await _checkAndPromptCheckingInner(item)
+    } finally {
+        _checkingPromptBusy = false
+    }
+}
+
+async function _checkAndPromptCheckingInner(item) {
     const tipeEl = document.getElementById('tipe_asal');
     const lineEl = document.getElementById('info_line');
     const subconEl = document.getElementById('info_subcon');
@@ -789,12 +801,6 @@ async function loadOrderDefaults(item) {
 
         hitungLossWeight()
 
-        // Kalau line/subcon baru keisi otomatis, trigger checkAndPromptChecking + progress
-        if (tipeEl?.value) {
-            await checkAndPromptChecking(item)
-            await loadProgressModal(item)
-        }
-
     } catch (err) {
         console.error('loadOrderDefaults error:', err)
     }
@@ -842,6 +848,26 @@ function stopListening() {
     }
 }
 
+// Kirim cache berat maksimal 1x/detik, dan hanya kalau nilainya berubah
+let _wcTimer = null, _wcLatest = null, _wcLastSent = null
+function queueWeightCache(berat) {
+    _wcLatest = berat
+    if (_wcTimer) return
+    _wcTimer = setTimeout(() => {
+        _wcTimer = null
+        if (_wcLatest === _wcLastSent) return
+        _wcLastSent = _wcLatest
+        fetch('/user/weight-cache', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content
+            },
+            body: JSON.stringify({ berat: _wcLatest, order_id: currentId })
+        }).catch(() => {})
+    }, 1000)
+}
+
 function startListening(espId) {
     // if (!espId) return;
 
@@ -856,18 +882,7 @@ function startListening(espId) {
             
             const berat = parseFloat(data.berat) || 0;
 
-            // Tulis cache via server
-                fetch('/user/weight-cache', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content
-                    },
-                    body: JSON.stringify({
-                        berat:    berat,
-                        order_id: currentId  // variabel yang sudah ada
-                    })
-                });
+            queueWeightCache(berat);
 
             if (typeof updateBeratUI === 'function') {
                 // updateBeratUI(data.berat);
@@ -1856,7 +1871,8 @@ function fillFromFgApi(d) {
             tipeEl.value = 'sewing'
             toggleAsalInput('sewing')
         }
-        setVal('info_line', d.line_sewing)
+        const lineEl = document.getElementById('info_line')
+        if (lineEl && lineEl.value !== String(d.line_sewing)) setVal('info_line', d.line_sewing)
     }
 
     // ── Field tambahan (aktifkan jika API FG menambahkan di kemudian hari) ──
@@ -1869,10 +1885,7 @@ function fillFromFgApi(d) {
     //     console.info(`[Scanner Modal] Karton ke-${d.karton_ke} dari total ${d.jumlah_karton}`)
     // }
 
-    // Trigger checkAndPromptChecking setelah line/subcon terisi
-    if (window.currentSelectedItem) {
-        setTimeout(() => checkAndPromptChecking(window.currentSelectedItem), 200)
-    }
+    // checkAndPromptChecking dipicu otomatis oleh event change di info_line / info_subcon
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -2149,10 +2162,12 @@ function initSaveButton() {
 
                 reloadReport()
 
-                // Update progress (sekali saja)
-                if (window.currentSelectedItem) {
-                    await loadProgressModal(window.currentSelectedItem)
+                // Update progress langsung (optimistis), sinkron ke server di latar belakang
+                if (currentProgress.order_code === activeOrderCode &&
+                    currentProgress.checking_ke === activeCheckingKe) {
+                    currentProgress.sudah++
                 }
+                if (window.currentSelectedItem) loadProgressModal(window.currentSelectedItem)
             } else {
                 if (res.status === 422 && json?.errors) {
                     const errorMessages = Object.values(json.errors).flat().join('<br>')
@@ -2580,4 +2595,4 @@ function getOrderCode(item) {
 
 // Load saat halaman dibuka & refresh tiap 10 detik
 loadAvailableDevices()
-setInterval(loadAvailableDevices, 60000)
+setInterval(() => { if (!document.hidden) loadAvailableDevices() }, 60000)

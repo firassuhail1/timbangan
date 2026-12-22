@@ -138,11 +138,15 @@
             const notifBadge = document.getElementById('notifBadge');
             const notifList = document.getElementById('notifList');
             const checkNotifUrl = "{{ route('firmware.check-notification') }}";
-            const pollInterval = 15000; // 15 detik - jangan terlalu pendek agar server tidak overload
+            const pollInterval = 60000; // notifikasi firmware tidak perlu lebih sering dari ini
 
             let pollingTimer = null;
 
             async function checkFirmwareNotification() {
+                if (document.hidden) {
+                    pollingTimer = setTimeout(checkFirmwareNotification, pollInterval);
+                    return;
+                }
                 try {
                     const response = await fetch(checkNotifUrl, {
                         headers: {

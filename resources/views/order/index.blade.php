@@ -1074,7 +1074,7 @@
         </script>
 
         <script src="{{ asset('auth/js/session-guard.js') }}"></script>
-        <script src="{{ asset('auth/js/order.js') }}?v=2"></script>
+        <script src="{{ asset('auth/js/order.js') }}?v=3"></script>
         @vite(['resources/js/app.js'])
     @endpush
 
