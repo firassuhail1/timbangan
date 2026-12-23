@@ -7,7 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Ordersheet;
 use App\Models\Timbangan_riwayat;
 use App\Models\Update\Device;
-use App\Models\VAllOrdersheetPlusCari;
+// use App\Models\VAllOrdersheetPlusCari;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
@@ -237,14 +237,18 @@ class WeightController extends Controller
             ], 422);
         }
 
-        $device = Device::where('user_id', Auth::id())
-            ->where('status', 'in_use')
-            ->first();
+        $uuid = $request->input('uuid');
+        if ($uuid && Timbangan_riwayat::where('uuid', $uuid)->exists()) {
+            return response()->json(['success' => true, 'message' => 'Sudah tersimpan']);
+        }
+
+        // Kiriman antrean bisa telat, jadi pakai timbangan saat menimbang
+        $device = Device::where('esp_id', $request->input('esp_id'))->first();
 
         if (!$device) {
             return response()->json([
                 'success' => false,
-                'message' => 'Device tidak aktif atau tidak ditemukan.'
+                'message' => 'Timbangan tidak ditemukan.'
             ], 400);
         }
 
@@ -396,7 +400,7 @@ class WeightController extends Controller
             $berat = floatval($request->berat);
 
             // ✅ Setiap timbang = 1 baris Timbangan_riwayat (per carton)
-            Timbangan_riwayat::create([
+            $riwayat = Timbangan_riwayat::create([
                 'id_user'               => Auth::id(),
                 'id_device'             => $device->id,
                 'id_ordersheet'         => $ordersheet->id,
@@ -406,8 +410,11 @@ class WeightController extends Controller
                 'rasio_batas_beban_min' => $request->rasio_batas_beban_min,
                 'rasio_batas_beban_max' => $request->rasio_batas_beban_max,
                 'status'                => 'Success',
-                'waktu_timbang'         => now(),
+                'waktu_timbang'         => now()->subSeconds(max(0, (int) $request->input('umur_detik', 0))),
             ]);
+            if ($uuid) {
+                $riwayat->forceFill(['uuid' => $uuid])->save();
+            }
 
             // Hitung total carton yang sudah ditimbang untuk Order_code ini
             $totalCartonDitimbang = Timbangan_riwayat::where('id_ordersheet', $ordersheet->id)->count();
@@ -416,24 +423,24 @@ class WeightController extends Controller
             // Hitung checking_ke tertinggi untuk order_code ini (untuk info ke frontend)
             $maxChecking = Ordersheet::where('Order_code', $request->Order_code)->max('checking_ke');
 
-            // Update view/cache pencarian
-            $existingV = VAllOrdersheetPlusCari::where('Order_code', $request->Order_code)->first();
-            VAllOrdersheetPlusCari::updateOrCreate(
-                ['Order_code' => $request->Order_code],
-                [
-                    'Buyer'               => $request->Buyer ?? $existingV?->Buyer,
-                    'PurchaseOrderNumber' => $request->PO ?? $existingV?->PurchaseOrderNumber,
-                    'ProductName'         => $request->Style ?? $existingV?->ProductName,
-                    'Qty'                 => $request->Qty_order ?? $existingV?->Qty,
-                    'DestinationCountry'  => $request->Destination ?? $existingV?->DestinationCountry,
-                    'GAC'                 => $request->Gac_date ?? $existingV?->GAC,
-                    'FinalDestination'    => $request->Destination ?? $existingV?->FinalDestination,
-                    'status'              => 'Success',
-                    'cari'                => ($request->Buyer ?? $existingV?->Buyer)
-                        . ' ' . $request->Order_code . ' '
-                        . ($request->PO ?? $existingV?->PurchaseOrderNumber),
-                ]
-            );
+            // // Update view/cache pencarian
+            // $existingV = VAllOrdersheetPlusCari::where('Order_code', $request->Order_code)->first();
+            // VAllOrdersheetPlusCari::updateOrCreate(
+            //     ['Order_code' => $request->Order_code],
+            //     [
+            //         'Buyer'               => $request->Buyer ?? $existingV?->Buyer,
+            //         'PurchaseOrderNumber' => $request->PO ?? $existingV?->PurchaseOrderNumber,
+            //         'ProductName'         => $request->Style ?? $existingV?->ProductName,
+            //         'Qty'                 => $request->Qty_order ?? $existingV?->Qty,
+            //         'DestinationCountry'  => $request->Destination ?? $existingV?->DestinationCountry,
+            //         'GAC'                 => $request->Gac_date ?? $existingV?->GAC,
+            //         'FinalDestination'    => $request->Destination ?? $existingV?->FinalDestination,
+            //         'status'              => 'Success',
+            //         'cari'                => ($request->Buyer ?? $existingV?->Buyer)
+            //             . ' ' . $request->Order_code . ' '
+            //             . ($request->PO ?? $existingV?->PurchaseOrderNumber),
+            //     ]
+            // );
 
 
             DB::commit();

@@ -779,14 +779,14 @@ class OrderSheetController extends Controller
     //     }
 
     //     if ($startDate && $endDate) {
-    //         $query->whereBetween('DocumentDate', [$startDate, $endDate]);
+    //         $query->whereBetween('created_at', [$startDate, $endDate]);
     //     } elseif ($startDate) {
-    //         $query->where('DocumentDate', '>=', $startDate);
+    //         $query->where('created_at', '>=', $startDate);
     //     } elseif ($endDate) {
-    //         $query->where('DocumentDate', '<=', $endDate);
+    //         $query->where('created_at', '<=', $endDate);
     //     }
 
-    //     $data = $query->orderBy('DocumentDate', 'desc')->paginate($perPage);
+    //     $data = $query->orderBy('created_at', 'desc')->paginate($perPage);
 
     //     return response()->json([
     //         'success' => true,
@@ -1259,6 +1259,32 @@ class OrderSheetController extends Controller
         ]);
     }
 
+    // Order yang sesi checking terakhirnya sudah penuh (semua line dijumlahkan)
+    public function statusOrder()
+    {
+        $r = (new \App\Models\Timbangan_riwayat)->getTable();
+        $o = (new Ordersheet)->getTable();
+
+        $rows = \App\Models\Timbangan_riwayat::query()
+            ->join($o, "$o.id", '=', "$r.id_ordersheet")
+            ->selectRaw("$o.Order_code as kode, $o.checking_ke as ke, $r.pcs as pcs,
+                MAX($o.Qty_order) as qty, MAX($o.ColorDescription) as color, COUNT(*) as n")
+            ->groupBy("$o.Order_code", "$o.checking_ke", "$r.pcs")
+            ->toBase()
+            ->get();
+
+        $selesai = $rows->groupBy('kode')->map(function ($g, $kode) {
+            $g = $g->where('ke', $g->max('ke'));
+            $pcs = (int) $g->sortByDesc('n')->first()->pcs;
+            $qty = (int) $g->max('qty');
+            $penuh = $pcs > 0 && $qty > 0 && $g->sum('n') >= ceil($qty / $pcs);
+
+            return $penuh ? ['order_code' => (string) $kode, 'color' => $g->first()->color] : null;
+        })->filter()->values();
+
+        return response()->json(['success' => true, 'selesai' => $selesai]);
+    }
+
     public function getOrderDefaults(Request $request)
     {
         $orderCode = $request->get('order_code');
@@ -1284,7 +1310,7 @@ class OrderSheetController extends Controller
         // $lastTimbangan = $ordersheet->timbangans->first();
         $lastTimbangan = $ordersheet->timbangans
             ->first(fn($t) => (float) $t->rasio_batas_beban_min > 0
-                        && (float) $t->rasio_batas_beban_max > 0);
+                && (float) $t->rasio_batas_beban_max > 0);
 
         return response()->json([
             'success'           => true,

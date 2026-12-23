@@ -123,6 +123,40 @@ function initSearch() {
 
         saveSearchState({ search, start, end, page })
 
+        // Tampilkan dari tablet dulu, lalu lengkapi dari server
+        const hariIni = new Date().toISOString().split('T')[0]
+        if (search || (start === hariIni && end === hariIni)) {
+            let hasil = (await Offline.cari(search)) || []
+            const tampil = () => {
+                apiLastPage = Math.ceil(hasil.length / PAGE_SIZE) || 1
+                apiCurrentPage = Math.min(page, apiLastPage)
+                allFilteredData = hasil.slice((apiCurrentPage - 1) * PAGE_SIZE, apiCurrentPage * PAGE_SIZE)
+                renderTable(allFilteredData, apiCurrentPage, true)
+                renderPagination(apiCurrentPage, apiLastPage)
+            }
+            if (hasil.length) {
+                spinner.style.display = 'none'
+                tampil()
+                if (!search) return
+            }
+            if (search) {
+                const urutan = (fetchData.urutan = (fetchData.urutan || 0) + 1)
+                try {
+                    const dariServer = await Offline.cariServer(search)
+                    if (urutan !== fetchData.urutan) return
+                    hasil = Offline.gabung(hasil, dariServer)
+                    spinner.style.display = 'none'
+                    tampil()
+                } catch {
+                    if (urutan !== fetchData.urutan) return
+                    spinner.style.display = 'none'
+                    if (!hasil.length) tableBody.innerHTML = `<tr><td colspan="11" class="text-warning text-center">
+                        Belum ada di tablet ini. Perlu koneksi ke server, silakan coba lagi.</td></tr>`
+                }
+                return
+            }
+        }
+
         spinner.style.display = 'inline-block'
         tableBody.innerHTML = `<tr><td colspan="11" class="text-center">Memuat...</td></tr>`
 
@@ -179,7 +213,10 @@ function initSearch() {
             rows += `
             <tr>
                 <td>${no}</td>
-                <td>${item.KJ || '-'}</td>
+                <td>${item.KJ || '-'}
+                    ${item._garapan ? '<span class="badge bg-primary">Garapan saya</span>' : ''}
+                    ${item._selesai ? '<span class="badge bg-success">Selesai</span>' : ''}
+                </td>
                 <td>${item.ProductCode || '-'}</td>
                 <td>${item.ColorDescription || '-'}</td>
                 <td>${item.ProductName || '-'}</td>
@@ -470,6 +507,7 @@ function openModalForItem(item) {
     // SIMPAN DISINI agar bisa diakses oleh listener dropdown (triggerCheck)
     window.currentSelectedItem = item
     currentId      = item.id
+    Offline.tandai(item)
     currentOrderCode = getOrderCode(item)
     currentItemCtn = parseInt(item.Ctn) || 0
 
@@ -480,32 +518,26 @@ function openModalForItem(item) {
 
     const modal = new bootstrap.Modal(modalElement)
 
-    modalElement.addEventListener('shown.bs.modal', async () => {
+        modalElement.addEventListener('shown.bs.modal', async () => {
         const espId = window.APP?.espId?.trim()
-        
+
         if (espId) {
-             try {
-                await fetch('/user/order/set-id', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content
-                    },
-                    body: JSON.stringify({ id: currentId })
-                })
-            } catch {}
+            startListening(espId)
+            fetch('/user/order/set-id', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content
+                },
+                body: JSON.stringify({ id: currentId })
+            }).catch(() => {})
         }
 
         await loadOrderDefaults(item)
-        await loadPreview()
         await loadKeteranganForOrdersheet()
         hitungLossWeight()
-
-        if (espId) startListening(espId)
-
         await checkAndPromptChecking(item)
         await loadProgressModal(item)
-
     }, { once: true })
 
     modalElement.addEventListener('hidden.bs.modal', () => {
@@ -583,8 +615,7 @@ async function _checkAndPromptCheckingInner(item) {
     // console.log("Fetching params:", params.toString());
     
     try {
-        const res = await fetch('/user/order/checking-info?' + params);
-        const json = await res.json();
+        const { json } = await Offline.getJSON('/user/order/checking-info?' + params);
         
         // console.log("JSON Response:", json); // CEK INI DI CONSOLE
 
@@ -746,8 +777,7 @@ async function loadOrderDefaults(item) {
     if (!orderCode) return
 
     try {
-        const res  = await fetch('/user/order/get-defaults?' + new URLSearchParams({ order_code: orderCode }))
-        const json = await res.json()
+        const { json } = await Offline.getJSON('/user/order/get-defaults?' + new URLSearchParams({ order_code: orderCode }))
 
         if (!json.success || !json.found) return
 
@@ -1157,11 +1187,13 @@ async function loadProgressModal(item) {
         if (tipeEl.value === 'sewing' && lineEl.value) params.append('line', lineEl.value)
         if (tipeEl.value === 'subcon' && subconEl.value) params.append('subcon', subconEl.value)
 
-        const res  = await fetch('/user/order/checking-info?' + params)
-        const json = await res.json()
+        const { json, at } = await Offline.getJSON('/user/order/checking-info?' + params)
         if (!json.success) return
 
-        const sudah        = parseInt(json.total_cartons) || 0
+        const sudah        = (parseInt(json.total_cartons) || 0) + await Offline.belumTerhitung({
+            Order_code: orderCode, checking_ke: checkingKe,
+            Tipe_Asal: tipeEl.value, Line: lineEl.value, Subcon: subconEl.value
+        }, at)
         const pcsPerCarton = parseInt(json.pcs_per_carton) || 0
         const qtyOrder     = parseInt(json.qty_order) || parseInt(item.Qty) || 0
 
@@ -1232,8 +1264,7 @@ async function loadKeteranganForOrdersheet() {
     if (tipeEl.value === 'subcon' && subconEl.value) params.append('subcon', subconEl.value)
 
     try {
-        const res  = await fetch('/user/order/get-keterangan?' + params)
-        const json = await res.json()
+        const { json } = await Offline.getJSON('/user/order/get-keterangan?' + params)
         if (json.success) {
             ketEl.value = json.keterangan || ''
             // Simpan ordersheet_id di dataset untuk keperluan inline edit laporan
@@ -1690,11 +1721,7 @@ function initHardwareScanner() {
 
         try {
             const url = `${FG_API_BASE}?qrcode=${encodeURIComponent(qrcode)}`
-            const res  = await fetch(url, { signal: AbortSignal.timeout(5000) })
-
-            if (!res.ok) throw new Error(`HTTP ${res.status}`)
-
-            const json = await res.json()
+            const { json } = await Offline.getJSON(url, { cacheDulu: true, timeout: 5000 })
 
             if (json.status !== 'success' || !json.data?.length) {
                 setIndicator('error', `Tidak ditemukan: ${qrcode}`)
@@ -1984,11 +2011,8 @@ function initSearchScanner() {
     function processSearchScan(qrcode) {
         setSearchIndicator('loading', `Memuat: ${qrcode}`)
 
-        fetch(`http://192.168.0.39/TimbanganApi/Qrcodefg.php?qrcode=${encodeURIComponent(qrcode)}`, {
-            signal: AbortSignal.timeout(5000)
-        })
-        .then(res => res.json())
-        .then(async json => {
+        Offline.getJSON(`${FG_API_BASE}?qrcode=${encodeURIComponent(qrcode)}`, { cacheDulu: true, timeout: 5000 })
+        .then(async ({ json }) => {
             if (json.status !== 'success' || !json.data?.length) {
                 setSearchIndicator('error', `Tidak ditemukan: ${qrcode}`)
                 setTimeout(() => setSearchIndicator('idle', 'Scan untuk cari'), 2500)
@@ -2004,8 +2028,10 @@ function initSearchScanner() {
 
             try {
                 const params = new URLSearchParams({ per_page: PAGE_SIZE, page: 1, search: keyword })
-                const res     = await fetch(`/api/ordersheet?${params}`)
-                const resJson = await res.json()
+                const lokal = await Offline.cari(keyword)
+                const resJson = lokal?.length
+                    ? { success: true, data: lokal }
+                    : await (await fetch(`/api/ordersheet?${params}`)).json()
 
                 if (!resJson.success || !resJson.data?.length) {
                     setSearchIndicator('error', `Data tidak ditemukan: ${d.kj}`)
@@ -2104,82 +2130,49 @@ function initSaveButton() {
             return
         }
 
-        const form     = document.getElementById('formOrdersheet')
-        const formData = new FormData(form)
-        formData.set('berat', latestPreview.berat)
-        formData.set('id', currentId)
+                const form = document.getElementById('formOrdersheet')
+        const data = Object.fromEntries(new FormData(form))
+        data.berat = latestPreview.berat
+        data.id = currentId
+        data.esp_id = window.APP?.espId?.trim() || ''
+
+        const peringatan = !data.esp_id ? 'Pilih timbangan (device) terlebih dahulu.'
+            : !data.Tipe_Asal ? 'Tipe Asal belum dipilih.'
+            : !(data.Tipe_Asal === 'sewing' ? data.Line : data.Subcon)?.trim() ? 'Line / Subcon belum diisi.'
+            : !data.Buyer?.trim() ? 'Buyer belum diisi.' : ''
+        if (peringatan) {
+            Swal.fire('Peringatan', peringatan, 'warning')
+            return
+        }
 
         btnSimpan.dataset.busy = '1'
-        btnSimpan.disabled  = true
-        btnSimpan.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Menyimpan...'
+        btnSimpan.disabled = true
 
         try {
-            const res = await fetch('/user/order/simpan', {
-                method: 'POST',
-                body: formData,
-                headers: {
-                    'Accept': 'application/json',
-                    'X-Requested-With': 'XMLHttpRequest'
-                },
-                credentials: 'include'
-            })
-
-            const isJson = res.headers.get('content-type')?.includes('application/json')
-            const json   = isJson ? await res.json() : null
-
-            if (json?.duplicate) {
-                Swal.fire({
-                    icon: 'warning',
-                    title: 'Nomor Sudah Ada',
-                    html: json.message,
-                    confirmButtonColor: '#435ebe',
-                })
-                document.getElementById('no_box')?.focus()
+            if (await Offline.dobel(data)) {
+                Swal.fire('Nomor Sudah Ada', `Carton ${data.no_box} sudah ada di tablet ini.`, 'warning')
                 return
             }
 
-            if (res.ok && json?.success) {
-                playSuccessBeep()
+            await Offline.simpan(data)
+            playSuccessBeep()
+            Swal.fire({ icon: 'success', title: 'Tersimpan', timer: 700, showConfirmButton: false })
 
-                Swal.fire({
-                    icon: 'success',
-                    title: 'Berhasil!',
-                    html: json.message,
-                    timer: 1200,
-                    showConfirmButton: false
-                })
+            document.getElementById('no_box').value       = ''
+            document.getElementById('lost_weight').value  = ''
+            document.getElementById('manualWeight').value = ''
+            resetPreviewUI()
+            setTimeout(() => document.getElementById('no_box')?.focus(), 800)
 
-                // Reset hanya field per-carton
-                document.getElementById('no_box').value       = ''
-                document.getElementById('lost_weight').value  = ''
-                document.getElementById('manualWeight').value = ''
-
-                resetPreviewUI()
-
-                setTimeout(() => {
-                    document.getElementById('no_box')?.focus()
-                }, 400)
-
-                reloadReport()
-
-                // Update progress langsung (optimistis), sinkron ke server di latar belakang
-                if (currentProgress.order_code === activeOrderCode &&
-                    currentProgress.checking_ke === activeCheckingKe) {
-                    currentProgress.sudah++
-                }
-                if (window.currentSelectedItem) loadProgressModal(window.currentSelectedItem)
-            } else {
-                if (res.status === 422 && json?.errors) {
-                    const errorMessages = Object.values(json.errors).flat().join('<br>')
-                    throw new Error(errorMessages)
-                }
-                throw new Error(json?.message || 'Gagal menyimpan (Status: ' + res.status + ')')
+            if (currentProgress.order_code === activeOrderCode &&
+                currentProgress.checking_ke === activeCheckingKe) {
+                currentProgress.sudah++
             }
         } catch (err) {
-            Swal.fire('Error', err.message, 'error')
+            Swal.fire('Error', 'Gagal menyimpan di tablet: ' + err.message, 'error')
         } finally {
             btnSimpan.dataset.busy = '0'
-            btnSimpan.dataset.state = ''   // paksa updateSimpanButton menggambar ulang teks tombol
+            btnSimpan.dataset.state = ''
             updateSimpanButton()
         }
     })
@@ -2200,7 +2193,7 @@ function updateSimpanButton() {
 
     const berat = parseFloat(latestPreview?.berat) || 0
     const { min, max } = getBatas()
-    const batasOk    = min > 0 && max > 0 && max > min
+    const batasOk    = min > 0 && max > 0 && max >= min
     const dalamBatas = batasOk && berat >= min && berat <= max
 
     // Selama proses simpan berjalan, tombol harus tetap terkunci

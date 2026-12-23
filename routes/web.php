@@ -142,6 +142,9 @@ Route::middleware(['auth', 'role:user', 'single.session'])->prefix('user')->grou
     Route::post('/wifi/update', [WifiController::class, 'updateWifi']);
     Route::get('/wifi/check-latest', [WifiController::class, 'checkLatest']);
 
+    Route::post('/order/sync', [WeightController::class, 'simpan'])->middleware('touch.lock');
+    Route::get('/order/status', [OrderSheetController::class, 'statusOrder']);
+
     Route::prefix('/order')->middleware('touch.lock')->group(function () {
         Route::post('/set-id', [WeightController::class, 'setCurrentId']);
         Route::get('/preview/{id}', [WeightController::class, 'getPreview']);

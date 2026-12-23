@@ -1,0 +1,18 @@
+area: "A. FINISHGOOD L.1"
+cari: "K12607310002 KJ26NI030 IB4408-084 290 A. 11  A. FINISHGOOD L.1 23 8473A029-C398-4B5F-A295-C099A3"
+id_karton: "K12607310002"
+id_lokasi: "8473A029-C398-4B5F-A295-C099A371480D"
+jumlah_karton: 25
+karton_ke: "2"
+kj: "KJ26NI030"
+kodelokasi: "A. 11"
+lantai: ""
+lebar: "410"
+line_sewing: "23"
+lokasi_fg: "A. 11"
+panjang: "540"
+qrcode: "K12607310002"
+qty_order: 290
+style: "IB4408-084"
+tinggi: "450"
+waktu_scan: "2026-07-31 14:36:42.150"

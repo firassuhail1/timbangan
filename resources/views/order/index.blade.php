@@ -10,7 +10,13 @@
 
                 if ($device) {
                     // ambil huruf pertama setelah "Timbangan-" → O atau P
-                    if (preg_match('/Timbangan-([OP])\d+/', preg_replace('/^Timbangan-0/', 'Timbangan-O', $device->esp_id), $matches)) {
+                    if (
+                        preg_match(
+                            '/Timbangan-([OP])\d+/',
+                            preg_replace('/^Timbangan-0/', 'Timbangan-O', $device->esp_id),
+                            $matches,
+                        )
+                    ) {
                         $deviceType = $matches[1];
                     }
                 }
@@ -60,6 +66,9 @@
                                 </li>
                             </ul>
                         </div>
+
+                        <button type="button" id="btnAntrean" class="btn btn-outline-success">Antrean</button>
+                        <button type="button" id="btnAtur" class="btn btn-outline-secondary">Pengaturan</button>
 
                         <button type="button" id="resetSearchBtn" class="btn btn-outline-primary">
                             <i class="fa-solid fa-arrow-rotate-left"></i> Reset
@@ -950,9 +959,7 @@
     @endpush
 
     @push('js')
-        <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
         <script src="{{ asset('assets/js/bootstrap/bootstrap.bundle.js') }}"></script>
-        <script src="{{ asset('assets/js/sweetalert2/sweetalert2.all.min.js') }}"></script>
         <script src="{{ asset('assets/js/sweetalert2/sweetalert2.all.min.js') }}"></script>
 
         {{-- <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
@@ -1074,7 +1081,8 @@
         </script>
 
         <script src="{{ asset('auth/js/session-guard.js') }}"></script>
-        <script src="{{ asset('auth/js/order.js') }}?v=3"></script>
+        <script src="{{ asset('auth/js/offline.js') }}?v=4"></script>
+        <script src="{{ asset('auth/js/order.js') }}?v=5"></script>
         @vite(['resources/js/app.js'])
     @endpush
 
