@@ -135,7 +135,8 @@
     @endpush
 
     @push('js')
-        <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+        {{-- <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script> --}}
+        <script src="{{ asset('assets/js/jquery-3.6.0.min.js') }}"></script>
         <script src="{{ asset('assets/js/bootstrap/bootstrap.bundle.js') }}"></script>
         <script src="{{ asset('assets/js/sweetalert2/sweetalert2.all.min.js') }}"></script>
         <script>

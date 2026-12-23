@@ -10,7 +10,13 @@
 
                 if ($device) {
                     // ambil huruf pertama setelah "Timbangan-" → O atau P
-                    if (preg_match('/Timbangan-([OP])\d+/', preg_replace('/^Timbangan-0/', 'Timbangan-O', $device->esp_id), $matches)) {
+                    if (
+                        preg_match(
+                            '/Timbangan-([OP])\d+/',
+                            preg_replace('/^Timbangan-0/', 'Timbangan-O', $device->esp_id),
+                            $matches,
+                        )
+                    ) {
                         $deviceType = $matches[1];
                     }
                 }
@@ -394,7 +400,8 @@
     @endpush
 
     @push('js')
-        <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+        {{-- <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script> --}}
+        <script src="{{ asset('assets/js/jquery-3.6.0.min.js') }}"></script>
         <script src="{{ asset('assets/js/bootstrap/bootstrap.bundle.js') }}"></script>
         <script src="{{ asset('assets/js/sweetalert2/sweetalert2.all.min.js') }}"></script>
         {{-- <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>

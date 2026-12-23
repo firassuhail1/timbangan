@@ -1256,7 +1256,7 @@
         <script>
             window.LOGO_URL = "{{ asset('assets/images/logo/kanindo.png') }}";
         </script>
-        <script src="{{ asset('auth/js/report.js') }}" defer></script>
+        <script src="{{ asset('auth/js/report.js') }}?v=2" defer></script>
     @endpush
 
 </x-layout.home>

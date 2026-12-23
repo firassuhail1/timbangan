@@ -812,10 +812,12 @@
         }
 
         try {
-            const res = await fetch(endpoint + '?' + params.toString(), {
-                headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
-            });
-            const json = await res.json();
+            const { json, at } = await Offline.getJSON(
+                endpoint + '?' + params.toString() + '&u=' + window.APP.userId,
+                { timeout: 15000 });
+            if (cfg.labelEl && Date.now() - at > 5000) {
+                cfg.labelEl.textContent += ' (data tersimpan ' + new Date(at).toLocaleString('id-ID') + ')';
+            }
             if (!json.success) throw new Error(json.message || 'Gagal memuat data.');
 
             reportDataCache[cfg.idPrefix] = {
@@ -1046,10 +1048,7 @@
         ]);
         
         try {
-            const res = await fetch('/user/order/buyers', {
-                headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
-            });
-            const json = await res.json();
+            const { json } = await Offline.getJSON('/user/order/buyers', { timeout: 15000 });
             const sel = document.getElementById('buyer-select');
             if (sel && json.success && json.buyers) {
                 json.buyers.forEach(b => {

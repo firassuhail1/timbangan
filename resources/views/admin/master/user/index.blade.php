@@ -160,9 +160,10 @@
     </div>
 
     @push('js')
-        <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-        <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-        <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+        {{-- <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script> --}}
+        {{ asset('assets/js/bootstrap/bootstrap.bundle.js') }}
+        {{-- <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script> --}}
+        {{ asset('assets/js/sweetalert2/sweetalert2.all.min.js') }}
         <script>
             // DateTime
             function updateDateTime() {
